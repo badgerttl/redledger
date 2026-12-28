@@ -410,8 +410,8 @@ export default function Assistant() {
 
   if (!engagementId) {
     return (
-      <div className="flex h-full min-h-[36rem] flex-col">
-        <div className="page-header shrink-0">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <div className="page-header shrink-0 !mb-3">
           <h1 className="page-title flex items-center gap-2">
             <MessageSquare className="h-6 w-6 text-accent" />
             Assistant
@@ -444,14 +444,14 @@ export default function Assistant() {
   })();
 
   return (
-    <div className="flex h-full min-h-[36rem] flex-col">
-      <div className="page-header shrink-0">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="page-header shrink-0 !mb-3">
         <div>
           <h1 className="page-title flex items-center gap-2">
             <MessageSquare className="h-6 w-6 text-accent" />
             Assistant
           </h1>
-          <p className="mt-1 text-sm text-text-secondary">Separate conversations for {engagementLabel || 'this engagement'}. Each chat keeps its own history.</p>
+          <p className="sr-only">Separate conversations for {engagementLabel || 'this engagement'}. Each chat keeps its own history.</p>
           {!llmConnected && <p className="text-xs text-text-muted">AI is disabled or unavailable. Check the connection in Settings.</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -463,9 +463,9 @@ export default function Assistant() {
             <Settings className="h-4 w-4" />
             Settings
           </NavLink>
-          <button type="button" onClick={loadModels} className="btn-secondary flex items-center gap-2 text-sm" disabled={modelsLoading}>
+          <button type="button" onClick={loadModels} aria-label="Refresh models" className="btn-secondary flex items-center gap-2 text-sm" disabled={modelsLoading}>
             <RefreshCw className={`h-4 w-4 ${modelsLoading ? 'animate-spin' : ''}`} />
-            Refresh models
+            <span className="hidden sm:inline">Refresh models</span>
           </button>
 
         </div>
@@ -474,15 +474,15 @@ export default function Assistant() {
       <p className="mb-3 text-xs text-text-muted">Model: {model || 'Not configured'} · <NavLink to="/settings">Change in Settings</NavLink></p>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-        <aside aria-label="Conversations" className="shrink-0 rounded-xl border border-border bg-card p-3 lg:w-60 lg:overflow-y-auto">
-          <button type="button" className="btn-primary flex w-full items-center justify-center gap-2" onClick={newChat} disabled={loading || threadBusy || threadsLoading}>
+        <aside aria-label="Conversations" className="flex min-h-0 shrink-0 items-center gap-2 rounded-xl border border-border bg-card p-2 lg:w-60 lg:flex-col lg:items-stretch lg:p-3">
+          <button type="button" className="btn-primary flex shrink-0 items-center justify-center gap-2 lg:w-full" onClick={newChat} disabled={loading || threadBusy || threadsLoading}>
             <Plus className="h-4 w-4" /> New chat
           </button>
           {threadsLoading && <p role="status" className="mt-3 text-xs text-text-muted">Loading conversations…</p>}
           {threadsError && <div role="alert" className="mt-3 text-sm">{threadsError}<button className="btn-secondary mt-2" onClick={() => setHistoryReload(value => value + 1)}>Retry conversations</button></div>}
-          <div className="mt-3 flex max-h-32 flex-col gap-1 overflow-y-auto lg:max-h-none">
+          <div className="flex min-h-0 min-w-0 flex-1 gap-1 overflow-x-auto overscroll-contain lg:mt-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
             {threads.map(thread => <button key={thread.id} type="button" aria-current={thread.id === threadId ? 'page' : undefined} disabled={loading || threadBusy}
-              onClick={() => selectThread(thread.id)} className={clsx('rounded-lg px-3 py-2 text-left text-sm break-words', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
+              onClick={() => selectThread(thread.id)} className={clsx('max-w-52 shrink-0 truncate rounded-lg px-3 py-2 text-left text-sm lg:max-w-none', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
               {thread.title}
             </button>)}
           </div>
@@ -490,21 +490,21 @@ export default function Assistant() {
           {loading && <p className="mt-3 text-xs text-text-muted">Stop the reply to switch conversations.</p>}
         </aside>
         <section aria-label="Current conversation" className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {activeThread && <div className="mb-3 flex flex-wrap items-center gap-2">
+          {activeThread && <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
             {renaming ? <form className="flex min-w-0 flex-1 gap-2" onSubmit={e => { e.preventDefault(); renameChat(); }}>
               <input autoFocus aria-label="Conversation title" className="input min-w-0 flex-1" value={titleInput} maxLength={160} onChange={e => setTitleInput(e.target.value)} />
               <button className="btn-primary" disabled={threadBusy || !titleInput.trim()}>Save</button><button type="button" className="btn-ghost" onClick={() => setRenaming(false)}>Cancel</button>
-            </form> : <h2 className="min-w-0 flex-1 break-words font-medium">{activeThread.title}</h2>}
+            </form> : <h2 className="min-w-0 flex-1 truncate font-medium" title={activeThread.title}>{activeThread.title}</h2>}
             {!renaming && <button type="button" aria-label="Rename conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => { setTitleInput(activeThread.title); setRenaming(true); }}><Pencil className="h-4 w-4" /></button>}
             <button type="button" aria-label="Delete conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => setDeleteTarget(activeThread)}><Trash2 className="h-4 w-4" /></button>
           </div>}
       {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
       {historyError && <div role="alert" className="card text-sm mb-3">{historyError}<button className="btn-secondary ml-3" onClick={() => setHistoryReload(value => value + 1)}>Retry history</button></div>}
-      <div className="card flex min-h-0 flex-1 flex-col">
+      <div className="card flex min-h-0 flex-1 flex-col !p-3 overflow-hidden">
         <div
           ref={scrollContainerRef}
           onScroll={syncStickToBottomFromScroll}
-          className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1"
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-1"
         >
           {messages.length === 0 && (
             <p className="py-8 text-center text-sm text-text-muted">
@@ -540,10 +540,10 @@ export default function Assistant() {
           })}
         </div>
 
-        <div className="mt-4 shrink-0 border-t border-border pt-4">
+        <div className="mt-2 shrink-0 border-t border-border pt-2">
           <label className="label">Message</label>
           <textarea
-            className="textarea min-h-[88px]"
+            className="textarea !min-h-0 h-16 !resize-none overflow-y-auto"
             placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
             value={input}
             onChange={(e) => { setInput(e.target.value); drafts.current[activeKey] = e.target.value; }}

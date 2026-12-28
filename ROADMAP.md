@@ -233,3 +233,11 @@ budgets are disclosed in the UI and [SEMGREP.md](docs/SEMGREP.md).
   configuration, save a private pre-upgrade database snapshot, and verify health.
 
 Usage and provider limits are documented in [AI-CHAT.md](docs/AI-CHAT.md).
+
+## Assistant scroll containment
+
+- [x] Reproduce outer main-window scrolling with a long conversation and many topics.
+- [x] Remove the fixed minimum height and contain scrolling inside messages/topics.
+- [x] Keep the composer visible at 1440×900, 1280×600, 390×844 and 390×640.
+- [x] Pass conversation switching, history-error and general layout browser suites;
+  verify the updated frontend is served on port 8765.

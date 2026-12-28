@@ -18,7 +18,10 @@ message and press **Enter** or **Send**; use **Shift+Enter** for a new line. Eac
 conversation has its own saved history, so a new topic does not clear another.
 The first message supplies a title, and the rename control lets you change it.
 
-Use the conversation list to return to a topic. The selected conversation is
+Use the conversation list to return to a topic. On narrow screens it scrolls
+horizontally beside New chat; on desktop it scrolls vertically. The assistant
+fits the available window height, with scrolling contained in the conversation
+and topic list while the composer stays visible. The selected conversation is
 reflected in the URL, so a link or reload can return to it. Drafts are retained
 while switching conversations in the current page session. Stop an active reply
 before switching chats; separate conversation histories do not imply parallel

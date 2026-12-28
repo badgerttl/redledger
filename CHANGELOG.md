@@ -137,3 +137,7 @@
   existing messages in Previous conversation and retains legacy API compatibility.
 - Include new conversations in private recovery and asset/engagement deletion cleanup;
   verify authorization, upgrade and restore with synthetic fixtures.
+
+- Fix outer-page scrolling in the Assistant at shorter window heights. Keep the
+  composer visible, scroll messages and topics independently, and use a compact
+  horizontal topic list on narrow screens.
