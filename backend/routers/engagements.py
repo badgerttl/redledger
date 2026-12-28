@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.data_paths import REPORT_DIR, UPLOAD_DIR
-from backend.models import Engagement, Scope, Asset, Finding, Screenshot, EngagementMember, ReportRevision, ChatMessage, ChatThread, ChatRun, ReportReview, evidence_finding
+from backend.models import Engagement, Scope, Asset, Finding, Screenshot, EngagementMember, ReportRevision, ChatMessage, ChatThread, ChatRun, ChatThreadRead, ReportReview, evidence_finding
 from backend.utils import seed_checklists
 
 router = APIRouter(tags=["engagements"])
@@ -147,6 +147,11 @@ def delete_engagement(engagement_id: int, db: Session = Depends(get_db)):
     db.query(ChatRun).filter_by(engagement_id=engagement_id).delete(synchronize_session=False)
     disk_files = _engagement_disk_files(engagement_id, db)
     asset_ids = [asset.id for asset in eng.assets]
+    thread_ids = db.query(ChatThread.id).filter(or_(
+        (ChatThread.context_type == "engagement") & (ChatThread.context_id == engagement_id),
+        (ChatThread.context_type == "asset") & ChatThread.context_id.in_(asset_ids),
+    ))
+    db.query(ChatThreadRead).filter(ChatThreadRead.thread_id.in_(thread_ids)).delete(synchronize_session=False)
     db.query(ChatMessage).filter(or_(
         (ChatMessage.context_type == "engagement") & (ChatMessage.context_id == engagement_id),
         (ChatMessage.context_type == "asset") & ChatMessage.context_id.in_(asset_ids),

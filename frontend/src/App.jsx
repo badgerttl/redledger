@@ -6,6 +6,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { EngagementProvider, useEngagement } from './context/EngagementContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { CodeReviewScanProvider } from './context/CodeReviewScanContext';
+import { ChatNotificationsProvider } from './context/ChatNotificationsContext';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
 import Scope from './pages/Scope';
@@ -55,6 +56,7 @@ export default function App() {
     <SettingsProvider>
     <CodeReviewScanProvider>
     <EngagementProvider>
+    <ChatNotificationsProvider>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] btn-primary">Skip to content</a>
       <div className="flex h-dvh overflow-hidden">
         <Sidebar mobileOpen={navigationOpen} onMobileChange={setNavigationOpen} toggleRef={navigationToggle} />
@@ -90,6 +92,7 @@ export default function App() {
         </main>
         </div>
       </div>
+    </ChatNotificationsProvider>
     </EngagementProvider>
     </CodeReviewScanProvider>
     </SettingsProvider>

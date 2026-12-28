@@ -291,3 +291,14 @@ A retry on the user engagement was requested; its result has not yet been confir
 
 Generation runs in the existing single server process. The configured provider
 may queue concurrent requests internally. See [AI chat](docs/AI-CHAT.md).
+
+## Unread assistant replies
+
+- [x] Show unread reply counts on conversation tabs and the Assistant navigation
+  while working elsewhere in the current engagement, including narrow layouts.
+- [x] Persist read receipts per account; opening a visible, successfully loaded
+  conversation clears only its displayed replies. Background tabs do not clear them.
+- [x] Verify account and engagement isolation, pending versus finished replies,
+  reload persistence, legacy conversations, migration, deletion and recovery.
+- [x] Pass all 100 synthetic backend tests and 15 browser suites; update port 8765
+  after a private database snapshot and verify health, API and frontend delivery.

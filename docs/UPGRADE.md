@@ -121,6 +121,9 @@ interrupted, including jobs captured in a restored backup; it does not resend
 their contents to the AI provider automatically. The application continues to
 use one server process in its single-container deployment.
 
+Migration 11 adds per-account conversation read receipts. Existing message and
+reply-job records are unchanged; private recovery backups include these receipts.
+
 Legacy engagement ZIP import remains supported and announces omitted models;
 it is not a substitute for the complete private recovery archive. Reports and
 review history require the latter for full restoration.

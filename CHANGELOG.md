@@ -171,3 +171,12 @@
 - Add migration 10 for durable generation status, engagement-scoped access,
   deletion safeguards and private recovery. Interrupted server jobs retain
   messages and are never automatically resent to the provider.
+
+### Unread assistant replies
+
+- Show unread reply badges on conversations and a total in the current
+  engagement's Assistant navigation, including when working in other sections.
+- Keep read receipts per account across reloads. Mark only loaded replies in
+  the visible conversation read; background tabs and pending replies stay distinct.
+- Add migration 11 and include read receipts in private recovery and deletion
+  cleanup without changing existing messages.

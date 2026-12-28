@@ -98,7 +98,9 @@ async def authorize(request: Request):
                     engagement_id = resource_engagement(db, model, params["context_id"])
                 if engagement_id is not None:
                     action += f" engagement={engagement_id}"
-                    check_membership(db, actor, engagement_id, write)
+                    personal_receipt = (request.method == "POST" and path ==
+                                       f"/api/chat/{params.get('context_type')}/{params.get('context_id')}/threads/{params.get('thread_id')}/read")
+                    check_membership(db, actor, engagement_id, write and not personal_receipt)
                 elif not actor.is_admin:
                     allowed = (path in {"/api/engagements", "/api/settings", "/api/tags", "/api/finding-templates", "/api/phases"}
                                or path.startswith("/api/phases/") or path.startswith("/api/guides/wstg/")

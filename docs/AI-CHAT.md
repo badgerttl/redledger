@@ -32,6 +32,15 @@ its latest progress and saved reply. Each conversation permits one pending reply
 different conversations can run concurrently. The configured provider determines
 whether model requests execute together or wait in its own queue.
 
+Finished replies show an **Unread** badge in the conversation list. The
+**Assistant** navigation item shows the number of unread replies in the current
+engagement, including while you work in another section. Open a conversation in
+a visible browser tab and view its latest messages to mark loaded replies read.
+If you scroll up to read older messages, new replies stay unread until you return
+to the bottom. Simply listing chats or
+leaving a background tab open does not mark them read. Read status belongs to
+your account, persists across reloads, and does not clear another member's badges.
+
 **Stop** cancels only the selected conversation's pending reply and preserves
 the question and any partial answer. Failed requests also retain the question
 and partial text. If the application server restarts, unfinished replies are
@@ -48,6 +57,9 @@ rewriting original message IDs, content or timestamps. Legacy chat API routes
 continue to address the previous conversation. Complete private recovery backups
 preserve all conversations; legacy engagement transfer ZIPs remain incomplete.
 Migration 10 adds background reply records without changing existing messages.
+Migration 11 adds per-account read receipts; saved replies remain unchanged.
+Older replies initially appear unread because earlier versions did not record
+who had viewed them; opening each conversation clears its badge for your account.
 
 ## Engagement context
 

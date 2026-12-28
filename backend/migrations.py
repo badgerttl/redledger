@@ -3,7 +3,7 @@ from sqlalchemy import text
 from backend.database import ensure_sqlite_schema
 from backend.security import migrate_credentials
 
-CURRENT_VERSION = 10
+CURRENT_VERSION = 11
 
 
 def preflight(engine):
@@ -106,3 +106,9 @@ def migrate(engine):
     ChatRun.__table__.create(bind=engine, checkfirst=True)
     with engine.begin() as connection:
         connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (10, 'durable independent assistant generation runs')"))
+
+    from backend.models import ChatThreadRead
+    ChatThreadRead.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_runs_assistant_message_id ON chat_runs(assistant_message_id)"))
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (11, 'per-account assistant reply read positions')"))

@@ -417,6 +417,14 @@ class ChatMessage(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
+class ChatThreadRead(Base):
+    """Personal read position; reading a shared chat never clears another account's badge."""
+    __tablename__ = "chat_thread_reads"
+    user_id = Column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    thread_id = Column(String(36), ForeignKey("chat_threads.id", ondelete="CASCADE"), primary_key=True, index=True)
+    last_read_message_id = Column(Integer, nullable=False, default=0)
+
+
 class ChatRun(Base):
     """Durable assistant output independent of browser navigation."""
     __tablename__ = "chat_runs"
@@ -428,7 +436,7 @@ class ChatRun(Base):
     model = Column(String(200), nullable=False)
     status = Column(String(20), nullable=False, default="queued")
     user_message_id = Column(Integer, nullable=False)
-    assistant_message_id = Column(Integer, nullable=False)
+    assistant_message_id = Column(Integer, nullable=False, index=True)
     error = Column(Text, nullable=False, default="")
     lookup_json = Column(Text, nullable=False, default="null")
     created_at = Column(DateTime, nullable=False, default=_utcnow)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useEngagement } from '../context/EngagementContext';
+import { useChatNotifications } from '../context/ChatNotificationsContext';
 import { LayoutDashboard, Server, AlertTriangle, Key, Terminal, CheckSquare, Clock, BookOpen, FileText,
   ChevronLeft, ChevronRight, Shield, Plus, MessageSquare, Settings, ScanLine, Crosshair, Target, X, Layers, Image } from 'lucide-react';
 
@@ -15,6 +16,7 @@ export default function Sidebar({ mobileOpen, onMobileChange, toggleRef }) {
   const [collapsed, setCollapsed] = useState(false);
   const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 768px)').matches);
   const { engagements, current, setCurrent } = useEngagement();
+  const { unreadCount } = useChatNotifications();
   const navigate = useNavigate();
   const location = useLocation();
   const panel = useRef(null);
@@ -45,8 +47,13 @@ export default function Sidebar({ mobileOpen, onMobileChange, toggleRef }) {
     return () => document.removeEventListener('keydown', key);
   }, [mobileOpen, onMobileChange, toggleRef]);
   const item = (to, Icon, label, scoped = true) => <NavLink key={to || 'dashboard'} to={scoped ? `/e/${engId}${to}` : to}
-    end={to === '' || to === '/'} title={compact ? label : undefined} aria-label={label} className={`nav-link ${compact ? 'justify-center !px-0' : ''}`}>
+    end={to === '' || to === '/'} title={compact ? label : undefined} aria-label={label}
+    aria-describedby={to === '/assistant' && unreadCount > 0 ? 'assistant-navigation-unread' : undefined}
+    className={`nav-link relative ${compact ? 'justify-center !px-0' : ''}`}>
     <Icon className="w-4 h-4 shrink-0" strokeWidth={1.65} />{!compact && <span>{label}</span>}
+    {to === '/assistant' && unreadCount > 0 && <span id="assistant-navigation-unread"
+      aria-label={`${unreadCount} unread ${unreadCount === 1 ? 'reply' : 'replies'}`}
+      className={`rounded-full bg-accent px-1.5 text-[0.625rem] font-semibold leading-4 text-white ${compact ? 'absolute -right-1 -top-1' : 'ml-auto shrink-0'}`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
   </NavLink>;
   return <>
     {mobileOpen && <button className="fixed inset-0 z-40 bg-black/40 md:hidden" aria-label="Close navigation overlay" onClick={close} tabIndex={-1} />}

@@ -16,6 +16,7 @@ import {
 import { ASSISTANT_MODEL_STORAGE_KEY } from '../assistant/storageKeys';
 import { useEngagement } from '../context/EngagementContext';
 import { useSettings } from '../context/SettingsContext';
+import { useChatNotifications } from '../context/ChatNotificationsContext';
 
 function ThinkingIndicator() {
   return (
@@ -43,9 +44,7 @@ export default function Assistant() {
   const [searchParams, setSearchParams] = useSearchParams();
   const threadId = searchParams.get('chat') || '';
   const threadRoot = `/chat/engagement/${engagementId}/threads`;
-  const [threads, setThreads] = useState([]);
-  const [threadsLoading, setThreadsLoading] = useState(true);
-  const [threadsError, setThreadsError] = useState('');
+  const { threads, setThreads, loading: threadsLoading, error: threadsError, refresh: refreshThreads, markRead } = useChatNotifications();
   const [threadBusy, setThreadBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [renaming, setRenaming] = useState(false);
@@ -91,6 +90,7 @@ export default function Assistant() {
   const [historyError, setHistoryError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyReload, setHistoryReload] = useState(0);
+  const [loadedHistoryKey, setLoadedHistoryKey] = useState('');
   const [modelsLoading, setModelsLoading] = useState(true);
   const scrollContainerRef = useRef(null);
   /** When true, new tokens scroll the panel to the bottom; user scrolling up clears until they return to the bottom. */
@@ -114,23 +114,18 @@ export default function Assistant() {
   }, [engagementId, selectEngagement]);
 
   useEffect(() => {
-    if (!engagementId) return;
-    let cancelled = false;
-    setThreadsLoading(true); setThreadsError('');
-    api.get(threadRoot).then(({ data }) => {
-      if (cancelled) return;
-      setThreads(data);
-      if (!searchParams.get('chat') && data.length) selectThread(data[0].id, true);
-    }).catch(() => { if (!cancelled) setThreadsError('Conversations could not be loaded. Retry before sending.'); })
-      .finally(() => { if (!cancelled) setThreadsLoading(false); });
-    return () => { cancelled = true; };
-  }, [engagementId, historyReload]);
+    if (!threadId && threads.length && !threadsLoading) selectThread(threads[0].id, true);
+  }, [engagementId, threadId, threads, threadsLoading]);
+
+  useEffect(() => {
+    if (historyReload) refreshThreads();
+  }, [historyReload, refreshThreads]);
 
   useEffect(() => {
     setActiveRun(null); setRenaming(false); setNoteSelectionUi(null);
     setInput(readDraft(activeKey));
     stickToBottomRef.current = true;
-    setMessages([]); setHistoryError('');
+    setMessages([]); setHistoryError(''); setLoadedHistoryKey('');
     if (!engagementId || !threadId) { setHistoryLoading(false); return; }
     let cancelled = false;
     let timer;
@@ -156,6 +151,7 @@ export default function Assistant() {
         setMessages(history.data.map(message => run.data && message.id === run.data.assistant_message_id
           ? { ...message, content: run.data.content || message.content } : message));
         setActiveRun(run.data);
+        setLoadedHistoryKey(activeKey);
         setRunStatuses(previous => ({ ...previous, [threadId]: run.data?.status }));
         loaded = true;
         pollDelay = ['queued', 'running'].includes(run.data?.status) ? 1000 : 5000;
@@ -177,19 +173,27 @@ export default function Assistant() {
   }, [engagementId, threadId, historyReload]);
 
   useEffect(() => {
-    if (!engagementId) return;
-    let cancelled = false;
-    let timer;
-    const refresh = async () => {
-      try {
-        const { data } = await api.get(threadRoot);
-        if (!cancelled) setThreads(data);
-      } catch { /* Keep the conversation list during a temporary outage. */ }
-      if (!cancelled) timer = setTimeout(refresh, 3000);
+    if (loadedHistoryKey !== activeKey || historyLoading || historyError || !threadId) return;
+    const acknowledgeVisible = () => {
+      if (document.visibilityState !== 'visible' || !isChatNearBottom(scrollContainerRef.current)) return;
+      const eligible = activeThread?.latest_reply_id || 0;
+      const pendingId = ['queued', 'running'].includes(activeRun?.status) ? activeRun.assistant_message_id : null;
+      const displayed = messages.filter(message => message.role === 'assistant' && message.content?.trim()
+        && Number.isInteger(message.id) && message.id <= eligible && message.id !== pendingId);
+      const messageId = Math.max(0, ...displayed.map(message => message.id));
+      if (messageId) markRead(threadId, messageId);
     };
-    timer = setTimeout(refresh, 3000);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [engagementId]);
+    const panel = scrollContainerRef.current;
+    const frame = requestAnimationFrame(acknowledgeVisible);
+    panel?.addEventListener('scroll', acknowledgeVisible, { passive: true });
+    document.addEventListener('visibilitychange', acknowledgeVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      panel?.removeEventListener('scroll', acknowledgeVisible);
+      document.removeEventListener('visibilitychange', acknowledgeVisible);
+    };
+  }, [activeKey, loadedHistoryKey, historyLoading, historyError, messages, activeRun,
+    activeThread?.latest_reply_id, threadId, markRead]);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -453,10 +457,11 @@ export default function Assistant() {
           {threadsLoading && <p role="status" className="mt-3 text-xs text-text-muted">Loading conversations…</p>}
           {threadsError && <div role="alert" className="mt-3 text-sm">{threadsError}<button className="btn-secondary mt-2" onClick={() => setHistoryReload(value => value + 1)}>Retry conversations</button></div>}
           <div className="flex min-h-0 min-w-0 flex-1 gap-1 overflow-x-auto overscroll-contain lg:mt-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
-            {threads.map(thread => <button key={thread.id} type="button" aria-current={thread.id === threadId ? 'page' : undefined} disabled={threadBusy}
-              onClick={() => selectThread(thread.id)} className={clsx('max-w-52 shrink-0 truncate rounded-lg px-3 py-2 text-left text-sm lg:max-w-none', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
-              {thread.title}
-              {['queued', 'running'].includes(thread.latest_run?.status || runStatuses[thread.id]) && <span className="ml-2 text-xs" aria-label="Reply in progress">· Thinking</span>}
+            {threads.map(thread => <button key={thread.id} type="button" aria-label={thread.title} aria-describedby={thread.unread_count > 0 ? `chat-unread-${thread.id}` : undefined} aria-current={thread.id === threadId ? 'page' : undefined} disabled={threadBusy}
+              onClick={() => selectThread(thread.id)} className={clsx('flex max-w-52 shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm lg:max-w-none', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
+              <span className="min-w-0 truncate">{thread.title}</span>
+              {thread.unread_count > 0 && <span id={`chat-unread-${thread.id}`} className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-semibold text-white" aria-label={`${thread.unread_count} unread ${thread.unread_count === 1 ? 'reply' : 'replies'}`}>Unread{thread.unread_count > 1 ? ` ${thread.unread_count}` : ''}</span>}
+              {['queued', 'running'].includes(thread.latest_run?.status || runStatuses[thread.id]) && <span className="shrink-0 text-xs" aria-label="Reply in progress">· Thinking</span>}
             </button>)}
           </div>
           {!threadsLoading && !threadsError && !threads.length && <p className="mt-3 text-xs text-text-muted">Start a chat for your first topic.</p>}

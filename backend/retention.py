@@ -60,6 +60,11 @@ def quarantine_orphan_references(engine):
                     ['id'], parameters={'context': context},
                     reason=f'Referenced {context} is missing; original conversation ownership cannot be inferred')
 
+        if 'chat_thread_reads' in tables:
+            process('chat_thread_reads',
+                    "NOT EXISTS (SELECT 1 FROM chat_threads t WHERE t.id=chat_thread_reads.thread_id) OR NOT EXISTS (SELECT 1 FROM auth_users u WHERE u.id=chat_thread_reads.user_id)",
+                    ['user_id', 'thread_id'], reason='Personal chat read position has no account or conversation; retained privately')
+
         for table, keys in (
             ('credential_asset', ['credential_id', 'asset_id']),
             ('finding_asset', ['finding_id', 'asset_id']),

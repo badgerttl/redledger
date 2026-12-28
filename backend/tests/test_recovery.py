@@ -14,7 +14,7 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
     import uuid
     from PIL import Image
     from fastapi.testclient import TestClient as AnonymousClient
-    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory, SemgrepScan, ChatRun
+    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory, SemgrepScan, ChatRun, ChatThreadRead
     with TestClient(app) as client:
         with SessionLocal() as db:
             eng = Engagement(name="Synthetic recovery fixture")
@@ -56,6 +56,7 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
         db.add(ChatRun(id=str(uuid.uuid4()), thread_id=thread_id, engagement_id=eid, actor_id=1,
                        request_id=str(uuid.uuid4()), model='synthetic', status='running',
                        user_message_id=saved.id, assistant_message_id=partial.id))
+        db.add(ChatThreadRead(user_id=1, thread_id=thread_id, last_read_message_id=partial.id))
         db.commit()
     archive = tmp_path / "private.zip"
     destination = tmp_path / "restored"
@@ -93,7 +94,7 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
         "assert client.get('/api/screenshots/" + str(evidence) + "/file').status_code == 200; "
         "assert client.get('/api/screenshots/" + str(derivative) + "/file').status_code == 200; "
         "threads = client.get('/api/chat/engagement/" + str(eid) + "/threads').json(); "
-        "assert any(t['title'] == 'Synthetic retained conversation' for t in threads); "
+        "assert any(t['title'] == 'Synthetic retained conversation' and t['unread_count'] == 0 for t in threads); "
         "messages = client.get('/api/chat/engagement/" + str(eid) + "/threads/" + thread_id + "/messages').json(); "
         "assert messages[0]['content'] == 'Synthetic thread recovery message'; "
         "run = client.get('/api/assistant/engagements/" + str(eid) + "/threads/" + thread_id + "/runs/latest').json(); "
