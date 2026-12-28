@@ -156,3 +156,8 @@
   binary evidence exclusions, source budgets and incomplete lookup coverage.
 - Preserve partial assistant replies on provider interruptions, and prevent automatic
   fetching of model-generated image URLs in chat.
+
+- Fix valid larger tool-call batches being rejected as unusable assistant replies.
+  Retain the 48-lookup total budget while accepting batches larger than four.
+- Distinguish provider timeouts, empty replies and malformed streams using safe
+  diagnostic codes without exposing prompts or provider error bodies.

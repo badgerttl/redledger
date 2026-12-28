@@ -263,3 +263,55 @@ def test_malformed_provider_stream_returns_safe_error(monkeypatch):
         assert 'error' in response.text
         assert 'SYNTHETIC_MALFORMED_PROVIDER_SECRET' not in response.text
         assert client.get(f'/api/chat/engagement/{data["eid"]}/threads/{data["thread"]}/messages').json() == []
+
+
+def test_sql_question_accepts_more_than_four_parallel_record_lookups(monkeypatch):
+    with TestClient(app) as client:
+        data = fixture(client, monkeypatch)
+        calls = [('read_record', {'category': category, 'id': data[key]['id']}) for category, key in
+                 [('semgrep_results', 'semgrep'), ('findings', 'finding'), ('scope', 'scope'),
+                  ('assets', 'asset'), ('tool_outputs', 'nmap'), ('code_review_results', 'review')]]
+        sent = provider(monkeypatch, [calls], answer='Synthetic SQL findings were read successfully.')
+        payload = body(data['thread'])
+        payload['messages'] = [{'role': 'user', 'content': 'What are the semgrep sql findings?'}]
+        response = client.post(endpoint(data), json=payload)
+        assert 'Synthetic SQL findings were read successfully.' in response.text, response.text
+        assert len(sent) == 2
+        assert len(tool_results(sent[1])) == 6
+
+
+def test_larger_batch_keeps_total_lookup_budget(monkeypatch):
+    import backend.engagement_chat as chat
+    with TestClient(app) as client:
+        data = fixture(client, monkeypatch)
+        lookups = []
+        original = chat.run_lookup
+        def counted(*args):
+            lookups.append(args[-2])
+            return original(*args)
+        monkeypatch.setattr(chat, 'run_lookup', counted)
+        calls = [('read_record', {'category': 'scope', 'id': data['scope']['id']})] * 60
+        sent = provider(monkeypatch, [calls], answer='Synthetic bounded lookup answer.')
+        response = client.post(endpoint(data), json=body(data['thread']))
+        assert 'Synthetic bounded lookup answer.' in response.text, response.text
+        assert len(lookups) == 48
+        results = tool_results(sent[1])
+        assert len(results) == 60 and sum('error' in result for result in results) == 12
+        assert 'tools' not in sent[1], 'Exhausted lookup budget must request a final answer'
+
+
+def test_provider_error_codes_are_actionable_and_content_free(monkeypatch, caplog):
+    with TestClient(app) as client:
+        data = fixture(client, monkeypatch)
+        for mode, expected in [('timeout', 'provider_timeout'), ('empty', 'provider_empty_reply'), ('malformed', 'provider_invalid_json')]:
+            @asynccontextmanager
+            async def broken(self, method, url, **kwargs):
+                if mode == 'timeout':
+                    raise httpx.ReadTimeout('SYNTHETIC_PRIVATE_PROVIDER_DETAIL')
+                payload = 'data: SYNTHETIC_PRIVATE_PROVIDER_DETAIL\n\n' if mode == 'malformed' else 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+                yield httpx.Response(200, request=httpx.Request(method, url), text=payload)
+            monkeypatch.setattr(httpx.AsyncClient, 'stream', broken)
+            response = client.post(endpoint(data), json=body(data['thread']))
+            assert expected in response.text, response.text
+            assert 'SYNTHETIC_PRIVATE_PROVIDER_DETAIL' not in response.text
+            assert 'SYNTHETIC_PRIVATE_PROVIDER_DETAIL' not in caplog.text

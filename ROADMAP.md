@@ -258,3 +258,15 @@ Usage and provider limits are documented in [AI-CHAT.md](docs/AI-CHAT.md).
   existing engagement data and provider configuration without a schema change.
 
 Coverage, permissions and retained-data limits are documented in [AI chat](docs/AI-CHAT.md).
+
+## Semgrep SQL question/provider compatibility
+
+- [x] Reproduce the reported generic error using a valid six-call lookup batch.
+- [x] Accept larger batches while preserving the 48-lookup total budget.
+- [x] Verify batch handling, budget exhaustion and safe provider error codes through
+  synthetic FastAPI regressions (12 focused tests).
+- [x] Verify the same question with `deepseek-v4.1-flash:cloud` against 85
+  synthetic findings, including richer SQL records; provider replies succeed.
+- [x] Pass all 94 backend tests and deploy on port 8765.
+
+A retry on the user engagement was requested; its result has not yet been confirmed.

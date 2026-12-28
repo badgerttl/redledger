@@ -1,5 +1,6 @@
 """Streaming assistant with read-only, engagement-scoped record/source tools."""
 import json
+import logging
 
 import httpx
 from fastapi import HTTPException
@@ -23,13 +24,21 @@ SYSTEM = (
     'missing or truncated material. Explain access, pagination and lookup limits when they affect the answer.'
 )
 MAX_ROUNDS = 12
-MAX_CALLS = 4
+MAX_CALLS = 64
+MAX_LOOKUPS = 48
+logger = logging.getLogger(__name__)
 MAX_CONTEXT_CHARS = 180000
 MAX_ARGUMENT_CHARS = 16000
 
 
 def event(value):
     return 'data: ' + json.dumps(value, ensure_ascii=False) + '\n\n'
+
+
+def failure(code, message):
+    # Stable classifications only: never log prompts, provider bodies or tool arguments.
+    logger.warning('Engagement assistant failure: %s', code)
+    return event({'error': {'code': code, 'message': f'[{code}] {message}'}})
 
 
 def content_event(text):
@@ -100,6 +109,7 @@ async def start_chat(engagement_id, body, request):
         context_chars = sum(len(m['content']) for m in messages)
         continuations = 0
         answer_chars = 0
+        lookup_count = 0
         try:
             if trimmed:
                 yield event({'context_notice': 'Older messages were left out of this request to make room for engagement records. Saved history is unchanged.'})
@@ -107,7 +117,7 @@ async def start_chat(engagement_id, body, request):
                 for round_number in range(MAX_ROUNDS + 3):
                     if await request.is_disconnected():
                         return
-                    can_lookup = round_number < MAX_ROUNDS and context_chars < MAX_CONTEXT_CHARS
+                    can_lookup = round_number < MAX_ROUNDS and context_chars < MAX_CONTEXT_CHARS and lookup_count < MAX_LOOKUPS
                     payload = {'model': body.model, 'messages': messages, 'stream': True, 'max_tokens': 8192}
                     if can_lookup:
                         payload['tools'] = tool_definitions
@@ -120,7 +130,7 @@ async def start_chat(engagement_id, body, request):
                         if response.status_code >= 400:
                             detail = ('The model/provider rejected the engagement lookup request. Choose a model with tool support in Settings.'
                                       if response.status_code in {400, 422} else f'AI provider returned HTTP {response.status_code}.')
-                            yield event({'error': {'message': detail}})
+                            yield failure('provider_rejected_request', detail)
                             return
                         async for line in response.aiter_lines():
                             if await request.is_disconnected():
@@ -178,15 +188,16 @@ async def start_chat(engagement_id, body, request):
                             except (ValueError, TypeError):
                                 args = None
                             yield event({'context_lookup': {'tool': name, 'status': 'reading'}})
-                            if context_chars >= MAX_CONTEXT_CHARS:
+                            if context_chars >= MAX_CONTEXT_CHARS or lookup_count >= MAX_LOOKUPS:
                                 result = {'error': 'Context lookup budget reached. Explain incomplete coverage.'}
                             else:
+                                lookup_count += 1
                                 result = await run_in_threadpool(run_lookup, actor_id, engagement_id, sources, name, args)
                             text = json.dumps(result, ensure_ascii=False)
                             context_chars += len(text)
                             messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': text})
                             yield event({'context_lookup': {'tool': name, 'status': 'complete'}})
-                        if round_number == MAX_ROUNDS - 1 or context_chars >= MAX_CONTEXT_CHARS:
+                        if round_number == MAX_ROUNDS - 1 or context_chars >= MAX_CONTEXT_CHARS or lookup_count >= MAX_LOOKUPS:
                             messages.append({'role': 'user', 'content': 'Lookup budget reached. Answer from the records already read and clearly disclose incomplete coverage.'})
                         continue
                     if not received:
@@ -201,9 +212,24 @@ async def start_chat(engagement_id, body, request):
                     break
             yield 'data: [DONE]\n\n'
         except HTTPException:
-            yield event({'error': {'message': 'Engagement access changed or a source is unavailable. Reopen the conversation.'}})
-        except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError, AttributeError):
-            yield event({'error': {'message': 'The provider did not return a usable engagement reply. Please retry or check the model in Settings.'}})
+            yield failure('engagement_access_changed', 'Engagement access changed or a source is unavailable. Reopen the conversation.')
+        except httpx.TimeoutException:
+            yield failure('provider_timeout', 'The model timed out while generating its reply. Retry the question.')
+        except httpx.HTTPError:
+            yield failure('provider_connection', 'The connection to the model was interrupted. Retry the question.')
+        except json.JSONDecodeError:
+            yield failure('provider_invalid_json', 'The model sent an invalid streaming response. Retry or choose another model in Settings.')
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+            known = {
+                'Too many lookup calls': ('lookup_batch_limit', 'The model exceeded the supported lookup batch size.'),
+                'Missing call identifier': ('tool_call_id_missing', 'The model omitted a required lookup identifier.'),
+                'Empty model response': ('provider_empty_reply', 'The model finished without returning an answer or a lookup.'),
+                'Provider stream error': ('provider_stream_error', 'The provider reported an error while streaming its reply.'),
+                'Invalid lookup name': ('invalid_tool_name', 'The model returned an invalid lookup name.'),
+                'Oversized lookup': ('lookup_argument_limit', 'The model returned oversized lookup arguments.'),
+            }
+            code, message = known.get(str(exc), ('provider_stream_format', 'The model returned an unexpected streaming response.'))
+            yield failure(code, message + ' Retry the question or check the selected model.')
 
     return StreamingResponse(generate(), media_type='text/event-stream', headers={
         'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})

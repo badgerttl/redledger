@@ -86,7 +86,8 @@ Source snapshots permit up to 100 MiB of text per question, 1 MiB per file,
 
 Use a model supporting OpenAI-compatible tool calls. Unsupported requests return
 a clear model-selection error rather than pretending records were consulted.
-Each answer allows 12 lookup rounds with up to four calls each and approximately
+Each answer allows 12 lookup rounds and 48 executed lookups in total, with
+larger parallel batches accepted within that total budget, and approximately
 180,000 characters of conversation plus retrieved context. Long supplied history
 is reduced to a 120,000-character allowance with a notice; saved history is not
 removed. Model context limits may be smaller. Requests asking for “all” records
@@ -145,3 +146,8 @@ message and its chat history directly. Its optional asset-context checkbox adds
 asset details, linked finding summaries, credential metadata without secret
 values, and notes. This checkbox is not required to send a message. Leave it off
 when that additional context is unnecessary.
+
+Provider failures include a content-free diagnostic code (such as
+`provider_timeout`, `provider_empty_reply` or `provider_invalid_json`). Server
+logs record only that classification, never prompts, lookup arguments or raw
+provider errors. Valid lookup batches larger than four no longer fail the answer.
