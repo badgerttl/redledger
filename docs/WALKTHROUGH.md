@@ -56,6 +56,15 @@ to exercise unsaved-change protection; cancel the navigation to keep your work.
 Open **Work → Evidence**. Select the original approval screen, then its redacted
 copy. Both have capture metadata and integrity hashes. The original remains
 independent; the derivative hides a synthetic identifier with opaque pixels.
+To create another redacted copy, drag over sensitive content directly on the image.
+Draw as many areas as needed, drag a box to move it, and drag its corner handles
+to resize it. **Undo**, **Remove selected**, and **Clear areas** let you correct
+selections. On a touch screen, draw with a finger. For keyboard use, choose **Add
+area** or an existing area, then use arrows to move, Alt + arrows to resize,
+Shift for larger steps, and Delete to remove. Enter a reason and choose **Create
+redacted copy**. Review the resulting PNG before sharing; the original stays intact.
+Unsaved selections are protected when navigating away.
+
 Follow the linked findings and inspect the stored redaction note. Archiving hides
 an item from active lists without deleting its original bytes.
 

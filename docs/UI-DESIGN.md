@@ -81,3 +81,12 @@ text screenshots were also visually inspected. The existing workflow regression
 suites also pass in the final integrated run: eight suites total through a fresh
 isolated FastAPI instance. The production build passes. The final review also
 corrected a mobile Columns menu alignment issue and saved-view field sizing.
+
+## Visual redaction follow-up
+
+The evidence preview now supports direct drawing, movement and corner resizing
+for multiple redaction areas. Touch input and equivalent keyboard controls avoid
+manual coordinate entry. Undo, removal and draft navigation protection are
+available, with save controls immediately below the preview. Redactions remain
+pixel-only derivatives; original files and metadata are retained. The backend
+normalizes EXIF orientation in newly generated copies to match browser display.

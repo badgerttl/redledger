@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FileText, Image as ImageIcon, Upload, Download } from 'lucide-react';
 import api from '../api/client';
+import RedactionEditor from '../components/RedactionEditor';
 import { useUnsavedChanges, useUnsavedRegistry } from '../context/UnsavedChangesContext';
 
 export default function Evidence() {
@@ -85,9 +86,9 @@ function EvidenceDetail({ evidence, findings, onSaved, onCreated }) {
   const baseline = useRef(JSON.stringify(initial));
   const dirty = JSON.stringify(form) !== baseline.current;
   const markClean = useUnsavedChanges(dirty);
-  const [rectangle, setRectangle] = useState([0, 0, 20, 20]);
-  const [dimensions, setDimensions] = useState(null);
+  const [rectangles, setRectangles] = useState([]);
   const [note, setNote] = useState('');
+  const clearRedactionDirty = useUnsavedChanges(rectangles.length > 0 || note.length > 0);
   const [busy, setBusy] = useState(false);
   const image = /\.(png|jpe?g|gif|webp)$/i.test(evidence.filename);
   const fileUrl = `/api/screenshots/${evidence.id}/file`;
@@ -100,9 +101,9 @@ function EvidenceDetail({ evidence, findings, onSaved, onCreated }) {
     finally { setBusy(false); }
   };
   const archive = async () => {
-    if (dirty && !window.confirm('Discard unsaved evidence changes?')) return;
+    if ((dirty || rectangles.length || note) && !window.confirm('Discard unsaved evidence changes?')) return;
     setBusy(true);
-    try { await api.patch(`/screenshots/${evidence.id}`, { archived: !evidence.archived }); setForm(initial); baseline.current = JSON.stringify(initial); markClean(); await onSaved(); }
+    try { await api.patch(`/screenshots/${evidence.id}`, { archived: !evidence.archived }); setForm(initial); setRectangles([]); setNote(''); clearRedactionDirty(); baseline.current = JSON.stringify(initial); markClean(); await onSaved(); }
     catch (err) { toast.error(err.message); }
     finally { setBusy(false); }
   };
@@ -110,18 +111,20 @@ function EvidenceDetail({ evidence, findings, onSaved, onCreated }) {
     if (dirty) { toast.error('Save metadata before creating a redacted copy'); return; }
     setBusy(true);
     try {
-      const response = await api.post(`/screenshots/${evidence.id}/redactions`, { rectangles: [rectangle], note });
-      await onCreated(response.data); toast.success('Redacted copy created; original retained');
+      const response = await api.post(`/screenshots/${evidence.id}/redactions`, { rectangles, note });
+      clearRedactionDirty(); await onCreated(response.data); toast.success('Redacted copy created; original retained');
     } catch (err) { toast.error(err.message); }
     finally { setBusy(false); }
   };
   return <section className="card card-flush p-0 min-w-0 overflow-hidden" aria-label="Evidence details">
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-border"><div className="min-w-0"><p className="eyebrow mb-1">{evidence.is_redacted ? 'Redacted copy' : 'Original evidence'}</p><h2 className="section-heading break-all">{evidence.filename}</h2></div><a className="btn-secondary inline-flex items-center gap-2 text-xs" href={fileUrl}><Download className="w-3.5 h-3.5" />Download {evidence.is_redacted ? 'copy' : 'original'}</a></div>
     <div className="p-4 space-y-4">
-    {image && <div className="surface-muted p-4 rounded-lg"><p className="eyebrow mb-3">Redaction preview</p><div className="relative w-fit max-w-full mx-auto">
-      <img src={fileUrl} alt={evidence.caption || evidence.filename} className="max-w-full max-h-[360px] rounded-sm" onLoad={e => setDimensions([e.target.naturalWidth, e.target.naturalHeight])} />
-      {dimensions && <div aria-hidden="true" className="absolute bg-black/90 border-2 border-accent pointer-events-none" style={{ left: `${100 * rectangle[0] / dimensions[0]}%`, top: `${100 * rectangle[1] / dimensions[1]}%`, width: `${100 * rectangle[2] / dimensions[0]}%`, height: `${100 * rectangle[3] / dimensions[1]}%` }} />}
-    </div></div>}
+    {image && <RedactionEditor src={fileUrl} alt={evidence.caption || evidence.filename} rectangles={rectangles} onChange={setRectangles} disabled={busy} />}
+    {image && <fieldset className="border-t border-border pt-4 space-y-3"><legend className="section-heading pt-3">Create redacted copy</legend>
+      <p className="text-sm text-text-muted">The marked areas become solid black pixels in a new PNG. Inspect the saved copy before sharing.</p>
+      <label className="block text-sm">Redaction reason<input className="input mt-1" value={note} onChange={e => setNote(e.target.value)} /></label>
+      <button className="btn-secondary" disabled={busy || dirty || !rectangles.length || rectangles.some(r => r[2] < 1 || r[3] < 1)} onClick={redact}>Create redacted copy</button>
+    </fieldset>}
     <p className="text-xs leading-relaxed text-text-muted break-all font-mono">SHA-256: {evidence.sha256 || 'Unavailable — check original file'}<br />Integrity: {evidence.integrity}</p>
     {evidence.is_redacted && <p className="text-sm">Derived from original #{evidence.original_id}. {evidence.redaction_note}</p>}
     <form onSubmit={save} className="space-y-3">
@@ -134,13 +137,6 @@ function EvidenceDetail({ evidence, findings, onSaved, onCreated }) {
       </div></fieldset>
       <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busy || !dirty}>Save metadata</button><button type="button" className="btn-ghost" disabled={busy} onClick={archive}>{evidence.archived ? 'Restore to library' : 'Archive evidence'}</button></div>
     </form>
-    {image && <fieldset className="border-t border-border pt-4 space-y-3"><legend className="section-heading pt-3">Create redacted copy</legend>
-      <p className="text-sm text-text-muted">Set a rectangle in original image pixels. Black pixels replace that area in a new PNG; inspect the result before sharing. Repeat on a copy for additional areas.</p>
-      {dimensions && <p className="text-xs text-text-muted">Original dimensions: {dimensions[0]} × {dimensions[1]} pixels</p>}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{['X', 'Y', 'Width', 'Height'].map((label, i) => <label key={label} className="text-sm">{label}<input className="input mt-1" type="number" min={i < 2 ? 0 : 1} value={rectangle[i]} onChange={e => setRectangle(rectangle.map((v, n) => n === i ? Number(e.target.value) : v))} /></label>)}</div>
-      <label className="block text-sm">Redaction reason<input className="input mt-1" value={note} onChange={e => setNote(e.target.value)} /></label>
-      <button className="btn-secondary" disabled={busy || dirty} onClick={redact}>Create redacted copy</button>
-    </fieldset>}
     <p className="text-xs text-text-muted">Archiving hides evidence from new finding attachments and reports. Original bytes remain in private recovery backups.</p>
     </div>
   </section>;
