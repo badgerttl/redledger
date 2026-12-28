@@ -65,3 +65,26 @@ now exists. This migration cannot reliably recognize IDs that were already
 reused before the upgrade. It does not guess ownership or silently discard those
 historical records. Existing databases should be privately backed up before
 upgrade, as described above.
+
+### Restoring for a container mount
+
+The physical restore directory and the path seen by the running application can
+be different. When restoring on the host for the standard `/app/data` container
+mount, pass both paths explicitly:
+
+```bash
+python -m backend.recovery restore --archive /private/redledger.zip \
+  --destination /private/new-redledger-data --runtime-data-dir /app/data
+```
+
+The destination must be new. The restore verifies the archived files at that
+physical location, then stores `/app/data/...` references for the future container.
+Mount that directory at `/app/data` and set its runtime UID/GID as described in
+[deployment](DEPLOYMENT.md). Do not start a host process with this directory as
+`DATA_DIR`; its stored paths intentionally target the container mount. Without
+`--runtime-data-dir`, file references use the physical destination as before.
+
+Restored originals, redacted derivatives, verification references and reviewer
+sign-offs are covered by the application-entry recovery tests. A failed engagement
+deletion transaction preserves its evidence files; file cleanup begins only after
+the database deletion commits.

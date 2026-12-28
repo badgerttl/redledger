@@ -55,7 +55,7 @@ def create_backup(data_dir, destination):
         raise ValueError("Data directory has no database")
     with tempfile.TemporaryDirectory(prefix="redledger-recovery-") as temporary:
         staged = Path(temporary) / "offsec.db"
-        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as source, sqlite3.connect(staged) as target:
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as source, sqlite3.connect(staged) as target:
             source.backup(target)
             validate_database(target)
             table_counts = inventory(target)
@@ -90,8 +90,11 @@ def create_backup(data_dir, destination):
     return manifest
 
 
-def restore_backup(archive_path, destination):
+def restore_backup(archive_path, destination, runtime_data_dir=None):
     destination = Path(destination).resolve()
+    runtime_root = Path(runtime_data_dir) if runtime_data_dir is not None else destination
+    if not runtime_root.is_absolute() or ".." in runtime_root.parts:
+        raise ValueError("Runtime data directory must be an absolute path without parent traversal")
     if destination.exists():
         raise ValueError("Restore requires a new destination directory")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -137,7 +140,7 @@ def restore_backup(archive_path, destination):
                     continue
                 for rowid, value in connection.execute(f'SELECT id, "{column}" FROM "{table}"').fetchall():
                     if value:
-                        mapped = destination / Path(value).relative_to(old_root)
+                        mapped = runtime_root / Path(value).relative_to(old_root)
                         connection.execute(f'UPDATE "{table}" SET "{column}"=? WHERE id=?', (str(mapped), rowid))
             connection.commit()
         staged.rename(destination)
@@ -153,12 +156,13 @@ def main():
     restore = commands.add_parser("restore")
     restore.add_argument("--archive", required=True)
     restore.add_argument("--destination", required=True)
+    restore.add_argument("--runtime-data-dir", help="Absolute DATA_DIR seen by the deployed app, e.g. /app/data for a container bind mount")
     args = parser.parse_args()
     try:
         if args.command == "backup":
             manifest = create_backup(args.data_dir, args.output)
         else:
-            manifest = restore_backup(args.archive, args.destination)
+            manifest = restore_backup(args.archive, args.destination, args.runtime_data_dir)
     except (ValueError, OSError, sqlite3.Error, zipfile.BadZipFile, KeyError) as error:
         parser.exit(1, f"Recovery failed: {error}\n")
     print(f"Recovery {args.command} complete: {len(manifest['tables'])} tables, {len(manifest['files'])} files")
