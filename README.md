@@ -251,3 +251,23 @@ Credential secrets are masked by default and require an explicit authorized reve
 For browser regression tests, configure the synthetic server with a synthetic
 `REDLEDGER_ADMIN_PASSWORD` and pass that value as `REDLEDGER_TEST_PASSWORD` to the
 test command. Production credentials must never be used for browser fixtures.
+
+
+### Engagement and finding workspaces
+
+Navigation groups Engagement, Work, Delivery and Reference/Settings, with direct
+Scope access and engagement context synchronized to the URL. On narrow screens,
+the navigation opens as a keyboard-accessible drawer. Data views use available
+width; reading views remain constrained and all existing themes are retained.
+
+The dashboard summarizes scope, timeline, severity, report readiness, remediation
+progress and recent activity. Full asset/finding/credential tables remain in their
+dedicated views. Selecting a finding opens its existing detail/editor in a split
+pane (stacked on narrow screens). Use arrow keys to move between table rows and
+Enter to open. Filters, sort order, saved views and selected columns persist per
+account and engagement in this browser. Existing bulk status/deletion and export
+workflows remain available. Unsaved finding edits are guarded across route,
+browser and pane changes.
+
+`frontend/tests/workspace-browser.cjs` verifies these workflows against a synthetic
+server with the same environment settings as the report browser test.

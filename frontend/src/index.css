@@ -385,3 +385,17 @@
 .assistant-thinking-dot:nth-child(3) {
   animation-delay: 0.32s;
 }
+
+/* Shared responsive density and keyboard focus; theme variables stay authoritative. */
+:where(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid rgb(var(--color-accent)); outline-offset: 3px; }
+.data-dense table :is(td, th) { padding: .625rem .75rem; }
+progress { accent-color: rgb(var(--color-accent)); }
+@media (max-width: 767px) {
+  .page-header { flex-wrap: wrap; gap: .75rem; }
+  .page-title { overflow-wrap: anywhere; }
+  .card { padding: 1rem; min-width: 0; }
+  .data-dense table { min-width: 36rem; }
+  .data-dense .overflow-hidden:has(> table) { overflow-x: auto; }
+  .btn-primary, .btn-secondary, .btn-danger { min-height: 2.75rem; }
+}
+.dark { --color-text-muted: #9696a0; --color-sidebar-text-muted: #9696a0; }
