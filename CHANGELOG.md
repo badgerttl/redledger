@@ -74,3 +74,11 @@
   contain solid black pixels in the selected regions.
 - Align redaction coordinates with EXIF-oriented image display, covered by a
   synthetic regression alongside exact pixel checks at desktop/mobile widths.
+
+### Local code-review folder uploads
+
+- Resolve the default upload directory under application data instead of assuming
+  Docker's `/app/data/scan`. Preserve explicitly configured `SCAN_DIR` locations.
+- Return actionable storage errors when directory creation or file writes fail.
+- Cover the default, explicit overrides, denied storage and the browser folder picker
+  with synthetic regression fixtures. No AI analysis is invoked by these tests.

@@ -129,3 +129,12 @@ are unchanged. These checks are not a comprehensive accessibility certification.
 - [x] Match EXIF-oriented image coordinates; regression covers original retention.
 - [x] Production build, 40 backend tests and eight browser suites pass; desktop/mobile
   review includes scaled coordinates, corner resizing, touch input and exact saved pixels.
+
+## Code-review upload correction
+
+- [x] Reproduce the HTTP 500 using one synthetic file through the running app.
+- [x] Default uploads to application data; preserve explicit `SCAN_DIR` overrides.
+- [x] Return a useful error for unavailable or unwritable upload storage.
+- [x] Confirm the original upload reproduction succeeds on the test instance.
+- [x] All 43 backend tests and nine browser suites pass, including real folder-picker
+  uploads at 1440px and 390px.

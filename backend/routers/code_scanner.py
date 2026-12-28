@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.database import SessionLocal, get_db
+from backend.database import DATA_DIR, SessionLocal, get_db
 from backend.models import CodeReviewResult, ScanJob, ScanJobFile
 from backend.routers.assistant import DEFAULT_TIMEOUT, _llm_base_url, _lm_studio_auth_headers
 
@@ -24,7 +24,7 @@ _running_tasks: dict[int, asyncio.Task] = {}
 
 
 def _scan_dir() -> str:
-    return os.environ.get("SCAN_DIR", "/app/data/scan").rstrip("/")
+    return str(Path(os.environ.get("SCAN_DIR") or Path(DATA_DIR) / "scan"))
 
 
 @router.get("/config")
@@ -40,10 +40,17 @@ def _safe_subpath(name: str) -> Path:
     return target
 
 
+def _prepare_upload_directory(path: Path):
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(503, "Code review storage is unavailable. Check SCAN_DIR and its filesystem permissions.") from exc
+
+
 @router.get("/scan-directories")
 def list_scan_directories():
     base = Path(_scan_dir())
-    base.mkdir(parents=True, exist_ok=True)
+    _prepare_upload_directory(base)
     dirs = []
     for p in sorted(base.iterdir()):
         if p.is_dir() and not p.name.startswith("."):
@@ -81,11 +88,13 @@ async def upload_directory(request: Request):
             skipped += 1
             continue
         target = dest_root / sub
-        target.parent.mkdir(parents=True, exist_ok=True)
+        _prepare_upload_directory(target.parent)
         try:
             content = await upload_file.read()
             target.write_bytes(content)
             uploaded += 1
+        except OSError as exc:
+            raise HTTPException(503, "Code review upload could not be saved. Check SCAN_DIR permissions and available disk space.") from exc
         except Exception:
             skipped += 1
 

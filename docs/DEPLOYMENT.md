@@ -57,6 +57,7 @@ recovery archives into issue reports.
 | `DATA_DIR` | SQLite, uploads, reports, scan inputs, guide cache and local keys; `/app/data` in Compose |
 | `SCAN_DIR` | Existing code-review input storage, normally `/app/data/scan` |
 | `REDLEDGER_UID`, `REDLEDGER_GID` | Compose runtime owner; default `10001:10001` |
+| `SCAN_DIR` | Code-review upload storage; defaults to `DATA_DIR/scan`. Explicit overrides remain supported; the app user needs write access. |
 | `REDLEDGER_BIND_ADDRESS` | Host port binding; defaults to `127.0.0.1` |
 | `REDLEDGER_ADMIN_USERNAME` | Initial local administrator name; default `admin` |
 | `REDLEDGER_ADMIN_PASSWORD` | First administrator bootstrap password, at least 12 characters; does not reset an existing account |
