@@ -1,6 +1,7 @@
 # RedLedger improvement roadmap
 
-Work branch: `improve/redledger-phased-hardening`. Existing user changes to Dockerfile,
+Hardening branch: `improve/redledger-phased-hardening`. UI refinement branch:
+`design/professional-ui`. Existing user changes to Dockerfile,
 Compose and WSTG download script are preserved. Use synthetic fixtures only.
 
 ## Phase 1 — correctness and data protection (completed; deployment setup required)
@@ -100,3 +101,22 @@ removed. CI uses pinned actions and separate native AMD64/ARM64 runners.
 `397d4175bd1955c5ed4139bf97573839f6b4be52`: native ARM64, native AMD64, and backend/browser
 integration. All four implementation phases are accepted. Deployment remains an
 operator action following the private backup and restored-copy upgrade procedure.
+
+## Professional UI refinement — completed
+
+- [x] Create a separate branch from the tested hardening work.
+- [x] Establish neutral dark/light surfaces, restrained accents and a consistent
+  scale for typography, spacing, controls and status indicators.
+- [x] Integrate engagement breadcrumbs and account actions into an application
+  header; refine navigation, sign-in and the engagement dashboard.
+- [x] Refine finding, evidence and reporting workspaces without changing their
+  APIs, stored data or existing workflows.
+- [x] Preserve all four accent presets, font sizing, dark/light preferences,
+  keyboard navigation, unsaved protection and responsive layouts.
+- [x] Production build and eight browser suites pass against isolated FastAPI;
+  design matrix covers 1440px/390px in both modes, 150% text, contrast and focus.
+- [x] Review and refresh synthetic desktop/mobile screenshots and document the
+  visual direction in [UI-DESIGN.md](docs/UI-DESIGN.md).
+
+The UI branch is ready for visual review. Backend behavior and database schema
+are unchanged. These checks are not a comprehensive accessibility certification.

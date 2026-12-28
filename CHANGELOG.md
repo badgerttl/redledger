@@ -54,3 +54,14 @@
 - Added container-runtime path mapping for private restores, retained sign-off and
   derivative recovery tests, atomic deletion file handling, and visible chat errors.
 - Added an isolated synthetic demonstration and screenshot/deployment walkthroughs.
+
+### Professional interface refinement
+
+- Introduced neutral dark/light surfaces, restrained accents, consistent controls,
+  accessible status colors and reduced-motion support. Existing theme preferences remain.
+- Integrated account actions and engagement breadcrumbs into a dedicated header;
+  refined desktop navigation, the mobile drawer and the sign-in screen.
+- Redesigned engagement overview, findings, evidence and report workspace layouts
+  while retaining existing workflows and dedicated views.
+- Added a design acceptance matrix for both modes and viewport sizes, accent contrast,
+  enlarged text, keyboard navigation and visible loading/empty/error states.
