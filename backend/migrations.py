@@ -3,7 +3,7 @@ from sqlalchemy import text
 from backend.database import ensure_sqlite_schema
 from backend.security import migrate_credentials
 
-CURRENT_VERSION = 5
+CURRENT_VERSION = 9
 
 
 def preflight(engine):
@@ -61,3 +61,43 @@ def migrate(engine):
     quarantine_orphan_references(engine)
     with engine.begin() as connection:
         connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (5, 'quarantine legacy orphan references without discarding data')"))
+
+    from backend.models import SemgrepScan
+    SemgrepScan.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (6, 'durable local Semgrep scan history')"))
+
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(semgrep_scans)"))}
+        for name, definition in {"rule_count": "INTEGER", "rules_run": "INTEGER", "coverage_json": "TEXT NOT NULL DEFAULT ''", "profile": "TEXT NOT NULL DEFAULT 'bundled'", "settings_json": "TEXT NOT NULL DEFAULT ''"}.items():
+            if name not in columns:
+                connection.execute(text(f"ALTER TABLE semgrep_scans ADD COLUMN {name} {definition}"))
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (7, 'record Semgrep profiles settings coverage and bounded skip diagnostics')"))
+
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(semgrep_results)"))}
+        if "remediation_json" not in columns:
+            connection.execute(text("ALTER TABLE semgrep_results ADD COLUMN remediation_json TEXT NOT NULL DEFAULT '[]'"))
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (8, 'retain remediation conversations with individual review results')"))
+
+    # Additive upgrade: preserve original message IDs, content, timestamps and legacy API access.
+    from backend.models import ChatThread
+    from uuid import uuid4
+    ChatThread.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(chat_messages)"))}
+        if "thread_id" not in columns:
+            connection.execute(text("ALTER TABLE chat_messages ADD COLUMN thread_id TEXT REFERENCES chat_threads(id) ON DELETE CASCADE"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_messages_thread_id ON chat_messages(thread_id)"))
+        contexts = connection.execute(text("SELECT DISTINCT context_type, context_id FROM chat_messages WHERE thread_id IS NULL")).all()
+        for context_type, context_id in contexts:
+            thread_id = connection.execute(text("SELECT id FROM chat_threads WHERE context_type=:kind AND context_id=:context AND is_legacy=1"),
+                                           {"kind": context_type, "context": context_id}).scalar()
+            if thread_id is None:
+                thread_id = str(uuid4())
+                connection.execute(text("""INSERT INTO chat_threads(id,context_type,context_id,title,is_legacy,created_at,updated_at)
+                    VALUES(:id,:kind,:context,'Previous conversation',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"""),
+                    {"id": thread_id, "kind": context_type, "context": context_id})
+            connection.execute(text("UPDATE chat_messages SET thread_id=:id WHERE context_type=:kind AND context_id=:context AND thread_id IS NULL"),
+                               {"id": thread_id, "kind": context_type, "context": context_id})
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (9, 'independent chat conversations with retained legacy history')"))

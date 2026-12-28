@@ -57,6 +57,7 @@ recovery archives into issue reports.
 | `DATA_DIR` | SQLite, uploads, reports, scan inputs, guide cache and local keys; `/app/data` in Compose |
 | `SCAN_DIR` | Existing code-review input storage, normally `/app/data/scan` |
 | `REDLEDGER_UID`, `REDLEDGER_GID` | Compose runtime owner; default `10001:10001` |
+| `SCAN_DIR` | Code-review upload storage; defaults to `DATA_DIR/scan`. Explicit overrides remain supported; the app user needs write access. |
 | `REDLEDGER_BIND_ADDRESS` | Host port binding; defaults to `127.0.0.1` |
 | `REDLEDGER_ADMIN_USERNAME` | Initial local administrator name; default `admin` |
 | `REDLEDGER_ADMIN_PASSWORD` | First administrator bootstrap password, at least 12 characters; does not reset an existing account |
@@ -67,6 +68,7 @@ recovery archives into issue reports.
 | `REDLEDGER_SESSION_KEY` | Externally managed session-signing material |
 | `REDLEDGER_CORS_ORIGINS` | Explicit comma-separated trusted origins; no wildcard |
 | `REDLEDGER_AI_ENABLED` | Explicit AI data-sharing opt-in; default `false` |
+| `REDLEDGER_SEMGREP_BINARY` | Local Semgrep executable; container default `/opt/semgrep/bin/semgrep`. See [Semgrep setup](SEMGREP.md). |
 | `LLM_PROXY_URL` | Configured OpenAI-compatible provider base URL; inactive without AI opt-in |
 | `LM_API_TOKEN`, `LMSTUDIO_API_TOKEN` | Optional provider credentials; inject server-side through a Compose override or secret manager |
 | `API_PROXY` | Vite development API target; default `http://127.0.0.1:8000` |

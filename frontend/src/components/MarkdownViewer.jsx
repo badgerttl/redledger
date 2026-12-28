@@ -83,7 +83,7 @@ function CodeBlock({ children, ...props }) {
 
   return (
     <div className="relative group">
-      <pre {...props}>{children}</pre>
+      <pre {...props} className="!pt-12">{children}</pre>
       <div className="absolute right-2 top-2 flex items-center gap-1.5">
         {label && (
           <span className="rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium uppercase tracking-wide text-text-muted">
@@ -94,7 +94,7 @@ function CodeBlock({ children, ...props }) {
           type="button"
           onClick={handleCopy}
           data-guide-search-ignore
-          className="flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-text-primary hover:border-text-muted"
+          className="flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-text-primary hover:border-text-muted"
           title="Copy code"
         >
           {copied ? (

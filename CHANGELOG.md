@@ -54,3 +54,86 @@
 - Added container-runtime path mapping for private restores, retained sign-off and
   derivative recovery tests, atomic deletion file handling, and visible chat errors.
 - Added an isolated synthetic demonstration and screenshot/deployment walkthroughs.
+
+### Professional interface refinement
+
+- Introduced neutral dark/light surfaces, restrained accents, consistent controls,
+  accessible status colors and reduced-motion support. Existing theme preferences remain.
+- Integrated account actions and engagement breadcrumbs into a dedicated header;
+  refined desktop navigation, the mobile drawer and the sign-in screen.
+- Redesigned engagement overview, findings, evidence and report workspace layouts
+  while retaining existing workflows and dedicated views.
+- Added a design acceptance matrix for both modes and viewport sizes, accent contrast,
+  enlarged text, keyboard navigation and visible loading/empty/error states.
+
+### Visual evidence redaction
+
+- Replace manual pixel coordinates with direct drawing, moving and corner resizing.
+  Support multiple areas, touch input, undo/removal and keyboard adjustments.
+- Protect unsaved selections and keep the original evidence unchanged. Saved PNGs
+  contain solid black pixels in the selected regions.
+- Align redaction coordinates with EXIF-oriented image display, covered by a
+  synthetic regression alongside exact pixel checks at desktop/mobile widths.
+
+### Local code-review folder uploads
+
+- Resolve the default upload directory under application data instead of assuming
+  Docker's `/app/data/scan`. Preserve explicitly configured `SCAN_DIR` locations.
+- Return actionable storage errors when directory creation or file writes fail.
+- Cover the default, explicit overrides, denied storage and the browser folder picker
+  with synthetic regression fixtures. No AI analysis is invoked by these tests.
+
+### Built-in local Semgrep scanning
+
+- Upload/select source folders and start bounded background scans from the Semgrep
+  tab, with status, cancellation, failure/partial reporting and durable history.
+- Bundle an original, versioned offline baseline and isolated hash-locked Semgrep
+  runtime; preserve JSON import and existing AI review workflows.
+- Retain existing results, deduplicate repeat matches, protect source boundaries,
+  and add migration 6 plus backup/restore and authorization coverage.
+
+### Semgrep profiles, settings and scan diagnostics
+
+- Make official `p/default` the normal profile; offer explicit `auto`, private
+  versioned caching and rule refresh. Keep an attributed 103-rule offline fallback.
+- Expose scope, timeout, file/repository size, worker and memory controls in the UI;
+  record those settings for each run and remove the narrow extension allowlist.
+- Validate SQL injection, SSRF, traversal, command injection and XSS in invented
+  JavaScript/TypeScript fixtures; preserve existing scan results and JSON imports.
+- Show configured versus executed checks, provenance, skip reason totals and up
+  to 200 affected paths. Distinguish excluded directories from skipped files.
+- Migration 7 retains old scan history without inventing missing diagnostics.
+
+### Error details and guided remediation
+
+- Added searchable diagnostic categories and locations to new scan history.
+- Added per-result remediation discussions with a message preview, model choice
+  and consent before every request. Migration 8 preserves existing results.
+
+### Free-form finding investigation
+
+- Replace fixed questions with free-form chat and follow-ups for each Semgrep result.
+- Start with the finding, affected source excerpt and folder paths; provide read-only
+  repository search/read tools for tracing routes, callers and related files.
+- Add explicit context previews, source-change detection, lookup history and
+  administrator-scoped repository sharing. Preserve existing discussions.
+
+- Fix the finding chat Send button silently staying disabled behind preview and
+  sharing prerequisites. Send now opens the preview and displays the missing
+  step, with keyboard focus for required controls and errors beside the button.
+
+### Direct chat and separate assistant conversations
+
+- Move chat model selection to **Settings → AI chat**, shared by the engagement
+  assistant, asset assistant and finding discussions. Preserve server-level AI opt-in.
+- Replace required finding previews and per-message sharing checkboxes with direct
+  Send/Enter and a normal conversation layout. Optional asset context remains optional.
+- Render finding replies as Markdown and code blocks; raise the output allowance
+  to 8,192 tokens and follow provider-reported truncation with up to two automatic
+  continuations. Retain useful partial answers and offer Continue reply when needed.
+- Remove the finding conversation's 20-reply cap while retaining bounded outgoing context.
+- Add multiple named conversations to the engagement assistant, with New chat,
+  independent histories, rename/delete and URL selection. Migration 9 preserves
+  existing messages in Previous conversation and retains legacy API compatibility.
+- Include new conversations in private recovery and asset/engagement deletion cleanup;
+  verify authorization, upgrade and restore with synthetic fixtures.

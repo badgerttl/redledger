@@ -1,6 +1,7 @@
 # RedLedger improvement roadmap
 
-Work branch: `improve/redledger-phased-hardening`. Existing user changes to Dockerfile,
+Hardening branch: `improve/redledger-phased-hardening`. UI refinement branch:
+`design/professional-ui`. Existing user changes to Dockerfile,
 Compose and WSTG download script are preserved. Use synthetic fixtures only.
 
 ## Phase 1 — correctness and data protection (completed; deployment setup required)
@@ -100,3 +101,135 @@ removed. CI uses pinned actions and separate native AMD64/ARM64 runners.
 `397d4175bd1955c5ed4139bf97573839f6b4be52`: native ARM64, native AMD64, and backend/browser
 integration. All four implementation phases are accepted. Deployment remains an
 operator action following the private backup and restored-copy upgrade procedure.
+
+## Professional UI refinement — completed
+
+- [x] Create a separate branch from the tested hardening work.
+- [x] Establish neutral dark/light surfaces, restrained accents and a consistent
+  scale for typography, spacing, controls and status indicators.
+- [x] Integrate engagement breadcrumbs and account actions into an application
+  header; refine navigation, sign-in and the engagement dashboard.
+- [x] Refine finding, evidence and reporting workspaces without changing their
+  APIs, stored data or existing workflows.
+- [x] Preserve all four accent presets, font sizing, dark/light preferences,
+  keyboard navigation, unsaved protection and responsive layouts.
+- [x] Production build and eight browser suites pass against isolated FastAPI;
+  design matrix covers 1440px/390px in both modes, 150% text, contrast and focus.
+- [x] Review and refresh synthetic desktop/mobile screenshots and document the
+  visual direction in [UI-DESIGN.md](docs/UI-DESIGN.md).
+
+The UI branch is ready for visual review. Backend behavior and database schema
+are unchanged. These checks are not a comprehensive accessibility certification.
+
+## Visual redaction refinement
+
+- [x] Draw multiple areas directly on the image; move and resize without entering coordinates.
+- [x] Provide touch and keyboard input, undo, area removal and unsaved-change protection.
+- [x] Preserve originals and verify saved pixels against scaled visual selections.
+- [x] Match EXIF-oriented image coordinates; regression covers original retention.
+- [x] Production build, 40 backend tests and eight browser suites pass; desktop/mobile
+  review includes scaled coordinates, corner resizing, touch input and exact saved pixels.
+
+## Code-review upload correction
+
+- [x] Reproduce the HTTP 500 using one synthetic file through the running app.
+- [x] Default uploads to application data; preserve explicit `SCAN_DIR` overrides.
+- [x] Return a useful error for unavailable or unwritable upload storage.
+- [x] Confirm the original upload reproduction succeeds on the test instance.
+- [x] All 43 backend tests and nine browser suites pass, including real folder-picker
+  uploads at 1440px and 390px.
+
+## Built-in Semgrep scanning
+
+- [x] Reuse repository uploads and the Semgrep results view; preserve JSON import.
+- [x] Provide local scan jobs, polling, cancellation and durable restart states.
+- [x] Bundle pinned runtime and versioned offline baseline; isolate source snapshots.
+- [x] Bound resource usage and enforce engagement/admin authorization.
+- [x] Add non-destructive migration 6 and private-recovery inventory coverage.
+- [x] Production build, 50 backend tests and 10 browser suites pass, including
+  actual Semgrep scans at desktop/mobile sizes and private recovery retention.
+- [x] Final AMD64 container passes local scan, restart and recovery smoke checks.
+  ARM64 dependency wheels are verified; native execution is configured in CI and pending.
+- [x] Enable Semgrep on the synthetic test instance at port 8765; retain Ollama.
+
+Coverage and operational limits are documented in [SEMGREP.md](docs/SEMGREP.md).
+
+## Semgrep profiles, settings and coverage
+
+- [x] Make official `p/default` the default profile; offer explicit `auto` and
+  cached bundled fallback. Never silently substitute narrower rules.
+- [x] Expose rule refresh, directory scope and resource settings in the UI.
+- [x] Bundle a pinned, attributed 103-rule offline fallback.
+- [x] Prove additional SQL/SSRF/traversal/command/XSS detection on synthetic JS/TS.
+- [x] Show actual rule execution, skip explanations and bounded affected-path lists.
+- [x] Preserve older results and mark missing historical diagnostics explicitly.
+- [x] Official default/auto scans pass through FastAPI on synthetic source (1,074
+  configured rules; 342 applicable Python checks). All 70 backend tests and ten
+  browser suites pass, as do AMD64 container restart/recovery checks.
+- [x] Official profiles cached and configurable settings enabled on port 8765;
+  Ollama retained. No user-uploaded repository was scanned during validation.
+
+## Semgrep history management
+
+- [x] Confirm individual or bulk deletion of finished entries within one engagement.
+- [x] Verify administrator access and retention of active jobs, results and files.
+- [x] Verify cancellation, deletion and reload at 390px and 1440px with synthetic data.
+
+## Diagnostics and remediation discussions
+
+- [x] Store bounded, sanitized error details with new history records and support filtering.
+- [x] Retain guided remediation questions and replies separately for each review result.
+- [x] Verify API scoping, provider consent and migration using synthetic fixtures.
+- [x] Check filtering and guided replies at 390px and 1440px with a mock provider.
+
+Legacy error details cannot be reconstructed. Guided questions are superseded by
+the repository-aware discussion below.
+
+## Free-form finding investigation
+
+- [x] Replace the question selector with an open-ended question and follow-up box.
+- [x] Start with the finding, affected source excerpt and repository folder paths.
+- [x] Allow read-only, on-demand searches and file reads to trace related code.
+- [x] Initially add source previews and per-turn consent; superseded by direct
+  sending in the chat refinement below. Requests still use local source snapshots.
+- [x] Preserve engagement authorization and administrator-only repository access.
+- [x] Prove cross-file route tracing, symlink isolation and provider-failure retention
+  through FastAPI with synthetic repositories and a mock provider.
+- [x] Validate responsive chat controls at 390px and 1440px, including consent
+  reset, provider-failure retry and repository lookup history.
+- [x] Run all 75 backend tests and all 11 browser suites with synthetic fixtures;
+  production frontend build passes.
+
+Limitations: tool support and answer quality depend on the configured model.
+Uploaded source may differ from the scanned revision. File exclusions and lookup
+budgets are disclosed in the UI and [SEMGREP.md](docs/SEMGREP.md).
+
+## Finding chat send-button correction (superseded by direct chat)
+
+- [x] Reproduce Send staying disabled after selecting a model and typing a question.
+- [x] Make Send open the context preview and explain missing confirmation instead
+  of silently disabling the action; focus missing model/question/consent controls.
+- [x] Preserve explicit sharing consent and drafts after provider errors.
+- [x] Verify the workflow at 390px and 1440px with a synthetic browser regression.
+
+## Direct chat and separate conversations
+
+- [x] Share one saved **Settings → AI chat** model across engagement, asset and
+  finding chats; preserve the server-level AI enable/disable control.
+- [x] Send finding messages with Enter/Send without required previews or checkboxes;
+  show attached-context information separately from the send action.
+- [x] Render Markdown/code and preserve complete long replies: 8,192-token requests,
+  two automatic length-limit continuations, retained partials and Continue reply.
+- [x] Remove the 20-reply cap while retaining bounded outgoing finding context.
+- [x] Add a main-assistant conversation list, New chat, rename/delete and URL selection;
+  preserve independent histories and page-session drafts when switching topics.
+- [x] Add migration 9 and retain original message IDs/content/timestamps in Previous
+  conversation; keep legacy chat APIs compatible.
+- [x] Verify thread independence, context authorization, cleanup, legacy upgrade and
+  complete private recovery through five focused synthetic backend tests.
+- [x] Pass all 81 backend tests and 12 browser suites; review desktop/narrow UI.
+  Add and pass a composer-visibility regression after final visual review.
+- [x] Update port 8765 with the additive migration, retain existing data/provider
+  configuration, save a private pre-upgrade database snapshot, and verify health.
+
+Usage and provider limits are documented in [AI-CHAT.md](docs/AI-CHAT.md).

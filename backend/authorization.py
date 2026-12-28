@@ -80,7 +80,7 @@ async def authorize(request: Request):
                     engagement_id = resource_engagement(db, m.Engagement, params["engagement_id"])
                 mapping = {"asset_id": m.Asset, "finding_id": m.Finding, "credential_id": m.Credential,
                            "screenshot_id": m.Screenshot, "tool_output_id": m.ToolOutput,
-                           "entry_id": m.ScopeEntry, "item_id": m.ChecklistItem, "job_id": m.ScanJob}
+                           "scan_id": m.SemgrepScan, "entry_id": m.ScopeEntry, "item_id": m.ChecklistItem, "job_id": m.ScanJob}
                 if "note_id" in params:
                     mapping["note_id"] = m.FindingNote if "/finding-notes/" in path else m.EngagementNote if "/engagement-notes/" in path else m.Note
                 if "result_id" in params:

@@ -45,7 +45,7 @@ bootstrap password from the deployment environment and recreate the container.
 | Assets and credentials | Asset hierarchy, notes, tags, linked findings; encrypted and masked credential values with explicit audited reveal and support for vault references |
 | Existing workflows | Tool output, Nmap XML and Burp imports, phase checklists, guides, payload references and the existing code-review workspace |
 | Personalization | Existing themes, accent colors and customization; grouped navigation and responsive layouts |
-| Optional AI | Assistant and existing AI workflows, disabled until explicitly enabled for a configured provider |
+| Optional AI | Separate assistant conversations and repository-aware finding chat, with a shared model in Settings; disabled until explicitly enabled |
 
 ### Work through findings without losing context
 
@@ -53,7 +53,9 @@ bootstrap password from the deployment environment and recreate the container.
 
 The dashboard summarizes status; full tables remain in dedicated views. Findings
 open beside the list on desktop and stack on narrow screens. Filters, columns and
-saved views persist per account and engagement in the current browser.
+saved views persist per account and engagement in the current browser. The
+[interface design](docs/UI-DESIGN.md) uses restrained accents, a persistent workspace
+header, and consistent controls across light and dark themes.
 
 ### Preserve evidence and freeze what you deliver
 
@@ -142,5 +144,13 @@ configure `REDLEDGER_CORS_ORIGINS=http://localhost:5173` on the loopback backend
 - [Upgrade and rollback](docs/UPGRADE.md)
 - [Private recovery](docs/RECOVERY.md) and [security](docs/SECURITY.md)
 - [Remediation](docs/LIFECYCLE.md), [evidence](docs/EVIDENCE.md) and [reports](docs/REPORTS.md)
+- [AI chat, shared model settings and separate conversations](docs/AI-CHAT.md)
 - [Themes, port hints and phase-guide customization](docs/CUSTOMIZATION.md)
 - [Changelog](CHANGELOG.md) and [implementation roadmap](ROADMAP.md)
+
+### Local Semgrep review
+
+Upload a repository in **Code Review → Semgrep**, then run official `p/default`, `auto`, or cached offline checks
+and review results with durable scan history and cancellation. The container
+includes the pinned runtime; no AI provider is required. See
+[Semgrep scanning and coverage](docs/SEMGREP.md).

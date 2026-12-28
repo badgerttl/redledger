@@ -30,6 +30,8 @@ def main():
         url = f'http://127.0.0.1:{port}'
         env = {key: value for key, value in os.environ.items()
                if not key.startswith('REDLEDGER_') and key not in {'DATA_DIR', 'SCAN_DIR', 'LLM_PROXY_URL', 'LLM_PROXY_API_KEY'}}
+        if os.environ.get('REDLEDGER_SEMGREP_BINARY'):
+            env['REDLEDGER_SEMGREP_BINARY'] = os.environ['REDLEDGER_SEMGREP_BINARY']
         password = secrets.token_urlsafe(32)
         env.update(DATA_DIR=str(data / 'data'), SCAN_DIR=str(data / 'scan'),
                    REDLEDGER_ADMIN_USERNAME='admin', REDLEDGER_ADMIN_PASSWORD=password,

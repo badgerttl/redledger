@@ -1,6 +1,8 @@
+import { useRef, useState } from 'react';
+import AppHeader from './components/AppHeader';
 import { UnsavedChangesProvider } from './context/UnsavedChangesContext';
 import AuthGate from './components/AuthGate';
-import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { EngagementProvider, useEngagement } from './context/EngagementContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { CodeReviewScanProvider } from './context/CodeReviewScanContext';
@@ -33,17 +35,19 @@ function LegacyAssistantRedirect() {
 
 
 function ContentWidth({ children }) {
-  const { current, error } = useEngagement();
+  const { error } = useEngagement();
   const { pathname } = useLocation();
+  const chat = /\/assistant\/?$/.test(pathname);
   const reading = /\/(scope|report|guides|settings)(\/|$)/.test(pathname);
-  return <div className={`mx-auto w-full min-w-0 ${reading ? 'max-w-5xl' : 'max-w-none'}`}>
+  return <div className={`mx-auto w-full min-w-0 ${chat ? 'h-full' : ''} ${reading ? 'max-w-5xl' : 'max-w-none'}`}>
     {error && <p role="alert" className="mb-4 text-red-400">Could not load engagement: {error}</p>}
-    {current && <div className="mb-4 pr-24 text-xs text-text-muted truncate"><span>Engagement · </span><Link className="text-text-secondary hover:text-accent" to={`/e/${current.id}`}>{current.name}</Link></div>}
     {children}
   </div>;
 }
 
 export default function App() {
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const navigationToggle = useRef(null);
   return (
     <UnsavedChangesProvider>
     <AuthGate>
@@ -51,9 +55,11 @@ export default function App() {
     <CodeReviewScanProvider>
     <EngagementProvider>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] btn-primary">Skip to content</a>
-      <div className="flex h-screen overflow-hidden">
-        <Sidebar />
-        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 overflow-y-auto p-3 pt-16 md:p-5 lg:p-6 app-main data-dense">
+      <div className="flex h-dvh overflow-hidden">
+        <Sidebar mobileOpen={navigationOpen} onMobileChange={setNavigationOpen} toggleRef={navigationToggle} />
+        <div className="flex flex-col flex-1 min-w-0 min-h-0">
+        <AppHeader navigationOpen={navigationOpen} onOpenNavigation={() => setNavigationOpen(true)} navigationToggle={navigationToggle} />
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 py-6 md:px-6 lg:px-8 lg:py-7 app-main data-dense">
           <ContentWidth>
             <Routes>
               <Route path="/" element={<Dashboard key="list" />} />
@@ -81,6 +87,7 @@ export default function App() {
             </Routes>
           </ContentWidth>
         </main>
+        </div>
       </div>
     </EngagementProvider>
     </CodeReviewScanProvider>

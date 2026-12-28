@@ -3,6 +3,18 @@
 Themes and accent colors remain available in Settings. Existing port hints and
 phase guides remain configurable through the source files below.
 
+### Appearance
+
+Settings retains dark/light mode, Crimson/Blue/Green/Slate accents, and text sizing
+from 100% to 150%. Saved preferences remain in this browser. Surface and severity
+colors adapt to the selected mode; accent changes preserve the neutral workspace.
+
+Shared design tokens and controls live in `frontend/src/index.css`, with Tailwind
+mappings in `frontend/tailwind.config.js`. Accent names and swatches are defined
+in `frontend/src/theme/documentTheme.js`. Keep primary-button contrast at least
+4.5:1 when changing colors. See [UI-DESIGN.md](UI-DESIGN.md) for the visual direction
+and browser acceptance matrix.
+
 ### Port Recon Hints (`frontend/src/data/portRecommendations.js`)
 
 The Assets view displays "Recommended Enumeration" blocks based on an asset's port summary (e.g. `22/tcp (ssh), 80/tcp (http)`). This file controls what commands are suggested.

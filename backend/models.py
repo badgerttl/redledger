@@ -1,6 +1,6 @@
 import datetime
 from sqlalchemy import (
-    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table, LargeBinary,
+    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table, LargeBinary, Index, text,
 )
 from sqlalchemy.orm import relationship, backref
 from backend.database import Base
@@ -88,6 +88,7 @@ class Engagement(Base):
     activity_logs = relationship("ActivityLog", back_populates="engagement", cascade="all, delete-orphan")
     code_review_results = relationship("CodeReviewResult", back_populates="engagement", cascade="all, delete-orphan")
     scan_jobs = relationship("ScanJob", back_populates="engagement", cascade="all, delete-orphan")
+    semgrep_scans = relationship("SemgrepScan", back_populates="engagement", cascade="all, delete-orphan")
     semgrep_results = relationship("SemgrepResult", back_populates="engagement", cascade="all, delete-orphan")
     notes = relationship("EngagementNote", back_populates="engagement", cascade="all, delete-orphan")
 
@@ -364,6 +365,7 @@ class ScanJobFile(Base):
 
 class SemgrepResult(Base):
     __tablename__ = "semgrep_results"
+    remediation_json = Column(Text, default="[]", nullable=False)
 
     id = Column(Integer, primary_key=True, index=True)
     engagement_id = Column(Integer, ForeignKey("engagements.id", ondelete="CASCADE"), nullable=False)
@@ -386,11 +388,28 @@ class SemgrepResult(Base):
     engagement = relationship("Engagement", back_populates="semgrep_results")
 
 
+class ChatThread(Base):
+    """Independent, engagement-authorized conversations within an asset or engagement."""
+    __tablename__ = "chat_threads"
+    id = Column(String(36), primary_key=True)
+    context_type = Column(String(20), nullable=False)
+    context_id = Column(Integer, nullable=False, index=True)
+    title = Column(String(160), nullable=False, default="New chat")
+    is_legacy = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+    updated_at = Column(DateTime, nullable=False, default=_utcnow)
+    __table_args__ = (
+        Index("uq_chat_legacy_context", "context_type", "context_id", unique=True,
+              sqlite_where=text("is_legacy = 1")),
+    )
+
+
 class ChatMessage(Base):
     """Persisted chat history scoped by context_type ('engagement' | 'asset') + context_id."""
     __tablename__ = "chat_messages"
 
     id = Column(Integer, primary_key=True, index=True)
+    thread_id = Column(String(36), ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=True, index=True)
     context_type = Column(String(20), nullable=False)   # 'engagement' | 'asset'
     context_id = Column(Integer, nullable=False, index=True)
     role = Column(String(20), nullable=False)            # 'user' | 'assistant'
@@ -486,3 +505,26 @@ class RetentionQuarantine(Base):
     record_json = Column(Text, nullable=False)
     reason = Column(Text, nullable=False)
     created_at = Column(DateTime, default=_utcnow, nullable=False)
+
+
+class SemgrepScan(Base):
+    __tablename__ = "semgrep_scans"
+    id = Column(Integer, primary_key=True, index=True)
+    engagement_id = Column(Integer, ForeignKey("engagements.id", ondelete="CASCADE"), nullable=False)
+    repository = Column(String(255), nullable=False)
+    status = Column(String(20), default="queued", nullable=False)
+    rule_pack = Column(String(100), default="redledger-baseline-v1")
+    profile = Column(String(20), default="bundled", nullable=False)
+    settings_json = Column(Text, default="")
+    rule_count = Column(Integer, nullable=True)
+    rules_run = Column(Integer, nullable=True)
+    coverage_json = Column(Text, default="")
+    source_sha256 = Column(String(64), default="")
+    findings_count = Column(Integer, default=0)
+    scanned_files = Column(Integer, default=0)
+    skipped_files = Column(Integer, default=0)
+    error_count = Column(Integer, default=0)
+    error_message = Column(Text, default="")
+    created_at = Column(DateTime, default=_utcnow)
+    finished_at = Column(DateTime, nullable=True)
+    engagement = relationship("Engagement", back_populates="semgrep_scans")

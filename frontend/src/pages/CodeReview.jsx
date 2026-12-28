@@ -7,6 +7,8 @@ import toast from 'react-hot-toast';
 import { useSettings } from '../context/SettingsContext';
 import { useCodeReviewScan } from '../context/CodeReviewScanContext';
 import MarkdownViewer from '../components/MarkdownViewer';
+import RemediationDiscussion from '../components/RemediationDiscussion';
+import SemgrepScanner from '../components/SemgrepScanner';
 import {
   ScanLine, ChevronDown, ChevronRight, FolderOpen, FileCode2,
   RefreshCw, Square, Save, CheckCircle2, XCircle, Loader2, Upload,
@@ -212,14 +214,10 @@ function SemgrepTab({ engagementId }) {
 
   const activeFilterCount = SGFILTER_KEYS.filter((k) => filters[k]).length;
 
-  if (loading) return (
-    <div className="flex items-center gap-2 py-8 text-text-muted text-sm">
-      <Loader2 className="h-4 w-4 animate-spin" /> Loading Semgrep results…
-    </div>
-  );
-
   return (
     <div className="space-y-4">
+      <SemgrepScanner key={engagementId} engagementId={engagementId} onCompleted={load} />
+      {loading && <p role="status" className="flex items-center gap-2 py-3 text-text-muted text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Loading Semgrep results…</p>}
       {/* Controls row */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2 flex-wrap">
@@ -282,10 +280,10 @@ function SemgrepTab({ engagementId }) {
         )}
       </div>
 
-      {grouped.length === 0 && (
+      {!loading && grouped.length === 0 && (
         <div className="text-center py-12 text-text-muted text-sm">
           {findings.length === 0
-            ? 'No Semgrep results yet — import from Tool Output → Add Output → Semgrep'
+            ? 'No Semgrep results yet — run a scan above or import from Tool Output → Add Output → Semgrep'
             : 'No results match current filters'}
         </div>
       )}
@@ -325,19 +323,19 @@ function SemgrepTab({ engagementId }) {
             {isExpanded && (
               <div className="divide-y divide-border border-t border-border">
                 {items.map((f) => (
-                  <div key={f.id} className="px-4 py-3 flex gap-3 group">
+                  <div key={f.id} className="px-4 py-3 flex flex-wrap gap-3 group sm:flex-nowrap">
                     <div className="shrink-0 pt-0.5">
                       <span className={`rounded border px-1.5 py-0.5 text-2xs font-medium uppercase ${semgrepSevCls(f.severity)}`}>
                         {f.severity || 'INFO'}
                       </span>
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="order-3 w-full min-w-0 space-y-1.5 sm:order-none sm:w-auto sm:flex-1">
                       <span className="block text-sm text-text-primary">{f.message}</span>
 
                       {/* Location + rule */}
                       <div className="flex items-center gap-3 text-xs text-text-muted flex-wrap">
-                        {groupBy === 'vuln_class' && f.path && <span className="font-mono">{f.path}</span>}
-                        {groupBy === 'file' && f.check_id && <span className="font-mono text-accent/70">{f.check_id}</span>}
+                        {groupBy === 'vuln_class' && f.path && <span className="font-mono break-all">{f.path}</span>}
+                        {groupBy === 'file' && f.check_id && <span className="font-mono text-accent/70 break-all">{f.check_id}</span>}
                         {f.line > 0 && <span>line {f.line}{f.col > 0 ? `:${f.col}` : ''}</span>}
                       </div>
 
@@ -378,6 +376,7 @@ function SemgrepTab({ engagementId }) {
                         </div>
                       )}
 
+                      <RemediationDiscussion engagementId={engagementId} resultId={f.id} />
                       {/* Code snippet */}
                       {f.lines && (
                         <pre className="mt-1 rounded-lg bg-input px-3 py-2 text-xs font-mono text-text-secondary overflow-x-auto whitespace-pre-wrap">
@@ -388,7 +387,7 @@ function SemgrepTab({ engagementId }) {
                     <button
                       type="button"
                       onClick={() => deleteFinding(f.id)}
-                      className="shrink-0 self-start rounded-lg p-1 text-text-muted opacity-0 group-hover:opacity-100 transition-all hover:bg-input hover:text-red-500"
+                      className="ml-auto shrink-0 self-start rounded-lg p-1 text-text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all hover:bg-input hover:text-red-500 sm:ml-0"
                       title="Delete finding"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -1155,7 +1154,7 @@ export default function CodeReview() {
             Code Review
           </h1>
           <p className="mt-0.5 text-sm text-text-muted">
-            Analyze code for vulnerabilities and exploitation paths using your local LLM.
+            {activeTab === 'semgrep' ? 'Run local source checks and review imported Semgrep results.' : 'Analyze code for vulnerabilities and exploitation paths using your local LLM.'}
           </p>
         </div>
         {doneResults.length > 0 && (
@@ -1173,7 +1172,7 @@ export default function CodeReview() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border">
+      <div className="flex flex-wrap gap-1 border-b border-border">
         {[
           { id: 'review',       label: 'LLM Review' },
           { id: 'semgrep',      label: 'Semgrep' },

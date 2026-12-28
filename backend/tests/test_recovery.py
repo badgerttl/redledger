@@ -14,7 +14,7 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
     import uuid
     from PIL import Image
     from fastapi.testclient import TestClient as AnonymousClient
-    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory
+    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory, SemgrepScan
     with TestClient(app) as client:
         with SessionLocal() as db:
             eng = Engagement(name="Synthetic recovery fixture")
@@ -23,12 +23,15 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
             finding = Finding(engagement_id=eng.id, title="Synthetic retention", remediation_owner="Synthetic recovery owner", due_date="2027-01-14", retest_result="passed")
             db.add(finding)
             db.flush()
-            db.add_all([FindingHistory(finding_id=finding.id, changes_json='{"status":{"before":"reported","after":"remediated"}}'), EngagementNote(engagement_id=eng.id, body="Synthetic engagement note"),
+            db.add_all([SemgrepScan(engagement_id=eng.id, repository="synthetic-recovery-repo", status="completed", source_sha256="a" * 64), FindingHistory(finding_id=finding.id, changes_json='{"status":{"before":"reported","after":"remediated"}}'), EngagementNote(engagement_id=eng.id, body="Synthetic engagement note"),
                         FindingNote(finding_id=finding.id, body="Synthetic finding note"),
                         ChatMessage(context_type="engagement", context_id=eng.id, role="user", content="Synthetic chat"),
                         Setting(key="synthetic-retention", value="Synthetic setting")])
             db.commit()
             eid, fid = eng.id, finding.id
+        thread_root = f'/api/chat/engagement/{eid}/threads'
+        thread_id = client.post(thread_root, json={'title': 'Synthetic retained conversation'}).json()['id']
+        assert client.post(thread_root+f'/{thread_id}/messages', json=[{'role':'user','content':'Synthetic thread recovery message'}]).status_code == 201
         image = io.BytesIO()
         Image.new('RGB', (16, 16), 'white').save(image, format='PNG')
         evidence = client.post(f'/api/findings/{fid}/screenshots', files={'file': ('synthetic-recovery.png', image.getvalue(), 'image/png')}).json()['id']
@@ -76,7 +79,11 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
         "finding = client.get('/api/findings/" + str(fid) + "').json(); "
         "assert finding['verification_evidence_ids'] == [" + str(derivative) + "]; "
         "assert client.get('/api/screenshots/" + str(evidence) + "/file').status_code == 200; "
-        "assert client.get('/api/screenshots/" + str(derivative) + "/file').status_code == 200"]
+        "assert client.get('/api/screenshots/" + str(derivative) + "/file').status_code == 200; "
+        "threads = client.get('/api/chat/engagement/" + str(eid) + "/threads').json(); "
+        "assert any(t['title'] == 'Synthetic retained conversation' for t in threads); "
+        "messages = client.get('/api/chat/engagement/" + str(eid) + "/threads/" + thread_id + "/messages').json(); "
+        "assert messages[0]['content'] == 'Synthetic thread recovery message'"]
     smoke = subprocess.run(smoke_command,
         env={**os.environ, "DATA_DIR": str(destination)}, capture_output=True, text=True)
     assert smoke.returncode == 0, smoke.stderr
