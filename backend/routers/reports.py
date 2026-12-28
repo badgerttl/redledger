@@ -67,16 +67,14 @@ def _embed_screenshots(screenshots) -> list:
         is_image = ext in _IMAGE_EXTS
         is_pdf = ext == ".pdf"
         data_uri = None
-        missing = False
-        if is_image:
-            try:
-                raw = path.read_bytes()
-                mime = mimetypes.guess_type(s.filename)[0] or f"image/{ext.lstrip('.')}"
-                data_uri = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
-            except OSError:
-                missing = True
-        else:
-            missing = not path.is_file()
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            raw = None
+        missing = raw is None
+        if is_image and raw is not None:
+            mime = mimetypes.guess_type(s.filename)[0] or f"image/{ext.lstrip('.')}"
+            data_uri = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
         result.append(
             {
                 "filename": s.filename,
@@ -84,6 +82,9 @@ def _embed_screenshots(screenshots) -> list:
                 "data_uri": data_uri,
                 "is_pdf": is_pdf,
                 "missing": missing,
+                "sha256": hashlib.sha256(raw).hexdigest() if raw is not None else None,
+                "original_base64": base64.b64encode(raw).decode() if raw is not None else None,
+                "captured_at": str(s.created_at),
             }
         )
     return result
@@ -183,6 +184,11 @@ def _revision(engagement_id: int, revision_id: str | None, db: Session):
 
 
 def _snapshot(engagement_id, excluded, db):
+    # Python's SQLite legacy transaction mode does not BEGIN for SELECTs.
+    # Explicitly begin so the related queries observe one database revision.
+    connection = db.connection()
+    if connection.dialect.name == "sqlite" and not connection.connection.driver_connection.in_transaction:
+        connection.exec_driver_sql("BEGIN")
     data = _get_report_data(engagement_id, db, excluded_ids=excluded)
     valid_ids = {fid for (fid,) in db.query(Finding.id).filter(Finding.engagement_id == engagement_id)}
     if not set(excluded) <= valid_ids:
@@ -199,18 +205,8 @@ def _snapshot(engagement_id, excluded, db):
         item = columns(finding)
         item["affected_assets"] = [columns(a) for a in finding.affected_assets]
         item["screenshots"] = _embed_screenshots(finding.screenshots)
-        for source, evidence in zip(finding.screenshots, item["screenshots"]):
-            path = Path(source.file_path).resolve()
-            if not path.is_relative_to(UPLOAD_DIR.resolve()):
-                raise HTTPException(409, "Evidence is outside the upload directory")
-            try:
-                raw = path.read_bytes()
-            except OSError:
-                raise HTTPException(409, "Evidence is missing; restore it before generating a report")
-            evidence["sha256"] = hashlib.sha256(raw).hexdigest()
-            evidence["original_base64"] = base64.b64encode(raw).decode()
-            evidence["captured_at"] = str(source.created_at)
-
+        if any(evidence["missing"] for evidence in item["screenshots"]):
+            raise HTTPException(409, "Evidence is missing; restore it before generating a report")
         findings.append(item)
     data["findings"] = findings
     data["revision_id"] = str(uuid4())
@@ -224,6 +220,7 @@ def _snapshot(engagement_id, excluded, db):
 @router.post("/engagements/{engagement_id}/report")
 def generate_report(engagement_id: int, body: ReportGenerate = ReportGenerate(), db: Session = Depends(get_db)):
     data = _snapshot(engagement_id, body.excluded_finding_ids or [], db)
+    db.rollback()  # Release the read snapshot before rendering; data is detached.
     html = _html_env().get_template("report_template.html").render(**data)
     env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
     markdown = env.get_template("report_template.md").render(**data)
@@ -248,14 +245,21 @@ def preview_report(
     if revision_id:
         html = _revision(engagement_id, revision_id, db).html
     elif excluded_ids:
-        # Compatibility for callers requesting an explicitly live draft preview.
+        # Legacy callers receive a saved revision too, never an untracked live render.
         try:
             excluded = [int(x) for x in excluded_ids.split(",") if x.strip()]
         except ValueError:
             raise HTTPException(422, "excluded_ids must be comma-separated integers")
-        html = _html_env().get_template("report_template.html").render(**_snapshot(engagement_id, excluded, db))
+        created = generate_report(engagement_id, ReportGenerate(excluded_finding_ids=excluded), db)
+        html = _revision(engagement_id, created["revision_id"], db).html
     else:
-        html = _revision(engagement_id, None, db).html
+        try:
+            html = _revision(engagement_id, None, db).html
+        except HTTPException as error:
+            if error.status_code != 404:
+                raise
+            created = generate_report(engagement_id, ReportGenerate(), db)
+            html = _revision(engagement_id, created["revision_id"], db).html
     return Response(content=html, media_type="text/html", headers={
         "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
         "X-Content-Type-Options": "nosniff",

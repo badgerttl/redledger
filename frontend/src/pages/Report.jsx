@@ -7,9 +7,15 @@ import { FileText, Download, Loader2, Eye, EyeOff, CheckSquare, Square, RefreshC
 
 export default function Report() {
   const { id } = useParams();
+  return <ReportWorkspace key={id} id={id} />;
+}
+
+function ReportWorkspace({ id }) {
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState(null);
   const [findings, setFindings] = useState([]);
+  const [findingsLoading, setFindingsLoading] = useState(true);
+  const [findingsError, setFindingsError] = useState('');
   const [excluded, setExcluded] = useState(new Set());
   const [previewHtml, setPreviewHtml] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -23,7 +29,8 @@ export default function Report() {
     setShowPreview(false);
     api.get(`/engagements/${id}/findings`)
       .then(({ data }) => setFindings(data))
-      .catch((err) => toast.error(err.message));
+      .catch((err) => setFindingsError(err.message))
+      .finally(() => setFindingsLoading(false));
   }, [id]);
 
   const toggleExclude = (fid) => {
@@ -95,12 +102,16 @@ export default function Report() {
             <span className="ml-2 text-sm font-normal text-text-muted">({includedCount} of {findings.length})</span>
           </h2>
           {findings.length > 0 && (
-            <button onClick={toggleAll} disabled={generating || previewLoading} className="btn-ghost text-xs">
+            <button onClick={toggleAll} disabled={generating || previewLoading || findingsLoading || !!findingsError} className="btn-ghost text-xs">
               {excluded.size === findings.length ? 'Include all' : 'Exclude all'}
             </button>
           )}
         </div>
-        {findings.length === 0 ? (
+        {findingsLoading ? (
+          <p role="status" className="text-sm text-text-muted">Loading findings…</p>
+        ) : findingsError ? (
+          <p role="alert" className="text-sm text-red-400">Could not load findings: {findingsError}. Reload this page to retry.</p>
+        ) : findings.length === 0 ? (
           <p className="text-sm text-text-muted">No findings in this engagement.</p>
         ) : (
           <div className="space-y-1.5">
@@ -112,7 +123,7 @@ export default function Report() {
                   type="button"
                   onClick={() => toggleExclude(f.id)}
                   aria-pressed={!isExcluded}
-                  disabled={generating || previewLoading}
+                  disabled={generating || previewLoading || findingsLoading || !!findingsError}
                   className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg border text-left transition-colors ${
                     isExcluded
                       ? 'border-border bg-transparent opacity-50'
@@ -137,11 +148,11 @@ export default function Report() {
       {/* Actions */}
       <div className="card mb-4">
         <div className="flex flex-wrap gap-3">
-          <button onClick={loadPreview} disabled={previewLoading || generating} className="btn-secondary flex items-center gap-2">
+          <button onClick={loadPreview} disabled={previewLoading || generating || findingsLoading || !!findingsError} className="btn-secondary flex items-center gap-2">
             {previewLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
             Preview
           </button>
-          <button onClick={handleGenerate} disabled={generating || previewLoading} className="btn-primary flex items-center gap-2">
+          <button onClick={handleGenerate} disabled={generating || previewLoading || findingsLoading || !!findingsError} className="btn-primary flex items-center gap-2">
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
             {generating ? 'Generating...' : 'Generate Report'}
           </button>
@@ -154,7 +165,7 @@ export default function Report() {
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
             <span className="text-sm font-medium">Preview</span>
             <div className="flex gap-2">
-              <button onClick={loadPreview} disabled={previewLoading || generating} className="btn-ghost text-xs flex items-center gap-1">
+              <button onClick={loadPreview} disabled={previewLoading || generating || findingsLoading || !!findingsError} className="btn-ghost text-xs flex items-center gap-1">
                 <RefreshCw className={`w-3.5 h-3.5 ${previewLoading ? 'animate-spin' : ''}`} /> Refresh
               </button>
               <button onClick={() => setShowPreview(false)} className="btn-ghost text-xs flex items-center gap-1">
