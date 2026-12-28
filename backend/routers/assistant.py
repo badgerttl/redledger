@@ -151,7 +151,7 @@ async def list_models():
     url = f"{base}/v1/models"
     try:
         async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            r = await client.get(url)
+            r = await client.get(url, headers=_lm_studio_auth_headers())
             if r.status_code >= 400:
                 raise HTTPException(502, f"Local LLM returned HTTP {r.status_code}")
             try:
@@ -205,12 +205,11 @@ async def chat_completions(body: ChatRequest):
                     headers={
                         "Content-Type": "application/json",
                         "Accept": "text/event-stream",
+                        **_lm_studio_auth_headers(),
                     },
                 ) as response:
                     if response.status_code >= 400:
-                        err_text = (await response.aread()).decode(errors="replace")[:800]
-                        # Single SSE-style error chunk the UI can surface
-                        msg = json.dumps({"error": {"message": err_text or str(response.status_code)}})
+                        msg = json.dumps({"error": {"message": f"AI provider returned HTTP {response.status_code}"}})
                         yield f"data: {msg}\n\n".encode()
                         return
                     async for chunk in response.aiter_bytes():

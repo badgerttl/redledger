@@ -330,7 +330,7 @@ export default function Findings() {
     try {
       const res = await fetch('/api/assistant/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': api.defaults.headers.common['X-CSRF-Token'] || '' },
         body: JSON.stringify({
           model,
           messages: [

@@ -3,6 +3,7 @@ import json
 import hashlib
 from datetime import datetime, timezone
 from uuid import uuid4
+from urllib.parse import urlsplit
 
 import bleach
 import mimetypes
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.database import get_db
 from backend.data_paths import REPORT_DIR, UPLOAD_DIR
-from backend.models import Engagement, Scope, ScopeEntry, Finding, ChecklistItem, Asset, ReportRevision
+from backend.models import Engagement, Scope, ScopeEntry, Finding, ChecklistItem, Asset, ReportRevision, EngagementMember
 
 router = APIRouter(tags=["reports"])
 
@@ -90,8 +91,16 @@ def _embed_screenshots(screenshots) -> list:
     return result
 
 
+def _safe_url(value):
+    try:
+        return value if urlsplit(str(value)).scheme.lower() in {"http", "https", "mailto"} else "#"
+    except ValueError:
+        return "#"
+
+
 def _html_env() -> Environment:
     env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
+    env.filters["safe_url"] = _safe_url
     env.filters["markdown"] = _markdown_to_html
     env.filters["embed_screenshots"] = _embed_screenshots
     return env
@@ -219,6 +228,10 @@ def _snapshot(engagement_id, excluded, db):
 
 @router.post("/engagements/{engagement_id}/report")
 def generate_report(engagement_id: int, body: ReportGenerate = ReportGenerate(), db: Session = Depends(get_db)):
+    if not db.info.get("is_admin"):
+        member = db.get(EngagementMember, (engagement_id, db.info.get("user_id")))
+        if not member or member.role != "editor":
+            raise HTTPException(403, "An editor must generate the report before it can be previewed")
     data = _snapshot(engagement_id, body.excluded_finding_ids or [], db)
     db.rollback()  # Release the read snapshot before rendering; data is detached.
     html = _html_env().get_template("report_template.html").render(**data)
@@ -395,7 +408,7 @@ _SINGLE_FINDING_TEMPLATE = """\
 <div class="section-card">
   <h2>References</h2>
   {% for line in f.references.strip().splitlines() %}
-  {% if line.strip() %}<a class="ref-link" href="{{ line.strip() }}" target="_blank">{{ line.strip() }}</a>{% endif %}
+  {% if line.strip() %}<a class="ref-link" href="{{ line.strip() | safe_url }}" target="_blank" rel="noopener noreferrer">{{ line.strip() }}</a>{% endif %}
   {% endfor %}
 </div>
 {% endif %}

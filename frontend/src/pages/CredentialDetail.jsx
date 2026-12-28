@@ -20,6 +20,7 @@ export default function CredentialDetail() {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
   const [revealed, setRevealed] = useState(false);
+  const [secretValue, setSecretValue] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const load = async () => {
@@ -29,6 +30,8 @@ export default function CredentialDetail() {
         api.get(`/engagements/${id}/assets`),
       ]);
       setCred(c.data);
+      setRevealed(false);
+      setSecretValue('');
       setAllAssets(a.data);
     } catch (err) {
       if (err.name !== 'CanceledError') toast.error(err.message);
@@ -40,7 +43,7 @@ export default function CredentialDetail() {
   const startEdit = () => {
     setForm({
       username: cred.username || '',
-      secret: cred.secret || '',
+      secret: undefined,
       secret_type: cred.secret_type || 'plaintext',
       source: cred.source || '',
       access_level: cred.access_level || '',
@@ -122,7 +125,7 @@ export default function CredentialDetail() {
               </div>
               <div>
                 <label className="label">Secret</label>
-                <input className="input font-mono" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} />
+                <input className="input font-mono" type="password" placeholder="Leave unchanged" value={form.secret ?? ''} onChange={(e) => setForm({ ...form, secret: e.target.value })} />
               </div>
               <div>
                 <label className="label">Secret Type</label>
@@ -179,10 +182,16 @@ export default function CredentialDetail() {
               <div>
                 <span className="label block mb-1">Secret</span>
                 <div className="flex items-center gap-2 font-mono">
-                  <span className="text-text-primary">{revealed ? cred.secret || '—' : '••••••••'}</span>
+                  <span className="text-text-primary">{revealed ? secretValue || '—' : '••••••••'}</span>
                   {cred.secret && (
                     <button
-                      onClick={() => setRevealed(r => !r)}
+                      onClick={async () => {
+                        if (revealed) { setRevealed(false); setSecretValue(''); return; }
+                        try {
+                          const { data } = await api.post(`/credentials/${credentialId}/reveal`);
+                          setSecretValue(data.secret); setRevealed(true);
+                        } catch (err) { toast.error(err.message); }
+                      }}
                       className="text-text-muted hover:text-text-primary transition-colors"
                       title={revealed ? 'Hide' : 'Reveal'}
                     >

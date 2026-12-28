@@ -4,7 +4,7 @@ import os
 import tempfile
 
 
-from fastapi.testclient import TestClient
+from backend.tests.client import TestClient
 from pypdf import PdfReader
 from backend.main import app
 from backend.database import Base, engine, SessionLocal

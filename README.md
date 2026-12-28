@@ -190,7 +190,7 @@ No frontend rebuild is needed for guide changes. With `uvicorn --reload`, saving
 - Image references in the Dockerfile use fully qualified names (e.g. `docker.io/library/...`) to avoid ambiguous registry prompts.
 - If `./data` is not writable: `chmod -R a+rwX ./data`
 
-### Report revision upgrade (in progress)
+### Report revisions and upgrades
 
 New reports are stored in an additive `report_revisions` SQLite table created at
 startup. Existing database rows and legacy Markdown files are retained. Preview
@@ -209,7 +209,7 @@ python -m pytest backend/tests -q
 
 See [ROADMAP.md](ROADMAP.md) for phased acceptance criteria and current status.
 The legacy engagement ZIP export is not yet a complete recovery backup; in
-particular it does not preserve new report revisions. Phase 1 remains in progress.
+particular it does not preserve new report revisions. Use the private recovery command below.
 
 
 Private full recovery backups are now available through
@@ -224,7 +224,7 @@ source files to reach that configured provider. Existing provider configuration
 alone no longer enables data sharing. Turn off the flag to prevent new requests.
 CORS defaults to `http://localhost:8000` and `http://127.0.0.1:8000`; set
 `REDLEDGER_CORS_ORIGINS` to explicit comma-separated trusted origins when needed.
-These controls do not replace the authentication work still pending in Phase 1.
+Authentication and engagement memberships are required in addition to these controls.
 
 Browser checks require a disposable application data directory and Playwright:
 
@@ -237,3 +237,17 @@ REDLEDGER_SYNTHETIC_TESTS=1 node frontend/tests/report-browser.cjs
 The browser fixture creates synthetic engagements. Never point it at an existing
 engagement database. The suite covers exclusion previews, zero-finding reports
 and findings-load failures at desktop and narrow viewport sizes.
+
+
+### Authentication upgrade
+
+Authentication now supports local accounts and external OIDC/SSO together.
+Configure `REDLEDGER_ADMIN_PASSWORD` before the first upgraded start to create
+an administrator with access to existing engagements. Read [SECURITY.md](docs/SECURITY.md)
+for account provisioning, OIDC registration, CSRF, key management and safe upgrades.
+Do not remove `DATA_DIR/.secrets/`: it contains recovery-critical local key material.
+Credential secrets are masked by default and require an explicit authorized reveal.
+
+For browser regression tests, configure the synthetic server with a synthetic
+`REDLEDGER_ADMIN_PASSWORD` and pass that value as `REDLEDGER_TEST_PASSWORD` to the
+test command. Production credentials must never be used for browser fixtures.
