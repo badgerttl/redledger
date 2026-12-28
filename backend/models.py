@@ -1,6 +1,6 @@
 import datetime
 from sqlalchemy import (
-    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table, LargeBinary,
+    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table, LargeBinary, Index, text,
 )
 from sqlalchemy.orm import relationship, backref
 from backend.database import Base
@@ -388,11 +388,28 @@ class SemgrepResult(Base):
     engagement = relationship("Engagement", back_populates="semgrep_results")
 
 
+class ChatThread(Base):
+    """Independent, engagement-authorized conversations within an asset or engagement."""
+    __tablename__ = "chat_threads"
+    id = Column(String(36), primary_key=True)
+    context_type = Column(String(20), nullable=False)
+    context_id = Column(Integer, nullable=False, index=True)
+    title = Column(String(160), nullable=False, default="New chat")
+    is_legacy = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+    updated_at = Column(DateTime, nullable=False, default=_utcnow)
+    __table_args__ = (
+        Index("uq_chat_legacy_context", "context_type", "context_id", unique=True,
+              sqlite_where=text("is_legacy = 1")),
+    )
+
+
 class ChatMessage(Base):
     """Persisted chat history scoped by context_type ('engagement' | 'asset') + context_id."""
     __tablename__ = "chat_messages"
 
     id = Column(Integer, primary_key=True, index=True)
+    thread_id = Column(String(36), ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=True, index=True)
     context_type = Column(String(20), nullable=False)   # 'engagement' | 'asset'
     context_id = Column(Integer, nullable=False, index=True)
     role = Column(String(20), nullable=False)            # 'user' | 'assistant'
