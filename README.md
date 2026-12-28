@@ -271,3 +271,15 @@ browser and pane changes.
 
 `frontend/tests/workspace-browser.cjs` verifies these workflows against a synthetic
 server with the same environment settings as the report browser test.
+
+### Remediation, evidence and delivery
+
+Findings now track owners, deadlines, tickets, disposition, retests and verification
+with a retained change history. The **Evidence** workspace keeps original files,
+checks their integrity, links them to findings and creates separate redacted image
+copies. Reports offer executive/technical templates, branding, explicit audiences,
+readiness checks, frozen version history and independent reviewer sign-off.
+
+See [remediation tracking](docs/LIFECYCLE.md), [evidence management](docs/EVIDENCE.md)
+and [report delivery](docs/REPORTS.md). Private recovery archives retain all these
+records. Legacy engagement transfers explicitly announce their omissions.
