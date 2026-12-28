@@ -36,7 +36,9 @@ app = FastAPI(title="RedLedger", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[origin.strip() for origin in os.environ.get(
+        "REDLEDGER_CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000"
+    ).split(",") if origin.strip() and origin.strip() != "*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -71,10 +73,13 @@ if FRONTEND_DIR.exists():
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="static-assets")
 
     from fastapi.responses import FileResponse
+    from fastapi import HTTPException
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        file_path = FRONTEND_DIR / full_path
+        file_path = (FRONTEND_DIR / full_path).resolve()
+        if not file_path.is_relative_to(FRONTEND_DIR.resolve()):
+            raise HTTPException(404, "File not found")
         if file_path.exists() and file_path.is_file():
             return FileResponse(file_path)
         return FileResponse(FRONTEND_DIR / "index.html")

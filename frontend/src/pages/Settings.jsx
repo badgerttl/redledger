@@ -518,14 +518,19 @@ Be specific and technical. Include actual exploit payloads where possible. Do no
           </div>
         </section>
 
+        <section className="card text-sm text-text-secondary">
+          <h2 className="text-base font-medium mb-2">AI data sharing</h2>
+          <p>AI connections are disabled by default. Enabling REDLEDGER_AI_ENABLED on the server permits selected conversations, attached context and submitted source files to be sent to the provider configured by LLM_PROXY_URL. Review content before sending; provider retention rules apply. Disable the server setting to stop new AI requests.</p>
+        </section>
+
         {/* Export / import — bottom of page */}
         <section>
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-text-muted">Engagement backup</h2>
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-text-muted">Private engagement transfer</h2>
           <div className="card space-y-6">
             <div>
-              <p className="label mb-1">Export engagement</p>
+              <p className="label mb-1">Private export</p>
               <p className="mb-3 text-xs text-text-muted">
-                Downloads a <span className="font-mono">.zip</span> containing all engagement data — scope, assets, notes, findings, credentials, tool output, checklists, activity log, evidence attachments, saved report files under <span className="font-mono">data/reports/</span>, and a JSON manifest.
+                Downloads a private legacy transfer ZIP containing credentials and original evidence. Do not share it with clients. It omits engagement notes, finding notes, chat history, scan records and report revisions. Use the private recovery command documented in docs/RECOVERY.md for a complete backup.
               </p>
               <div className="flex flex-wrap items-end gap-3">
                 <div className="flex-1 min-w-[220px]">
@@ -555,7 +560,7 @@ Be specific and technical. Include actual exploit payloads where possible. Do no
                     ? <Loader2 className="w-4 h-4 animate-spin" />
                     : <Download className="w-4 h-4" />
                   }
-                  {exporting ? 'Exporting…' : 'Export'}
+                  {exporting ? 'Exporting…' : 'Private export'}
                 </button>
               </div>
             </div>
@@ -565,7 +570,7 @@ Be specific and technical. Include actual exploit payloads where possible. Do no
             <div>
               <p className="label mb-1">Import engagement</p>
               <p className="mb-3 text-xs text-text-muted">
-                Restores an engagement from a previously exported <span className="font-mono">.zip</span>. All data is imported as a new engagement — existing engagements are not modified. Tags are merged by name.
+                Restores an engagement from a previously exported <span className="font-mono">.zip</span>. Included records are imported as a new engagement — existing engagements are not modified. Tags are merged by name.
               </p>
               <input
                 ref={importInputRef}
