@@ -270,3 +270,24 @@ Coverage, permissions and retained-data limits are documented in [AI chat](docs/
 - [x] Pass all 94 backend tests and deploy on port 8765.
 
 A retry on the user engagement was requested; its result has not yet been confirmed.
+
+## Assistant background replies and concurrent conversations
+
+- [x] Save each question before starting generation; keep replies running after
+  navigating away, switching conversations or refreshing the page.
+- [x] Permit concurrent replies in separate conversations, with independent
+  progress and Stop controls and one pending reply per conversation.
+- [x] Retain partial replies and mark unfinished jobs interrupted after server
+  restart or restored-backup startup; never automatically resend them.
+- [x] Add migration 10, scoped job APIs, duplicate-send protection, deletion
+  safeguards and complete private recovery coverage.
+- [x] Preserve tab drafts, shared model settings, URL selection, Markdown rendering
+  and the existing desktop/narrow scroll layout.
+- [x] Pass all 97 synthetic backend tests and 14 browser suites, including
+  navigation during generation, concurrent replies, cancellation, recovery and
+  desktop/narrow scroll containment.
+- [x] Update port 8765 with a private pre-migration database snapshot; verify
+  health, new API routes and the current frontend while retaining provider settings.
+
+Generation runs in the existing single server process. The configured provider
+may queue concurrent requests internally. See [AI chat](docs/AI-CHAT.md).

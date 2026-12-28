@@ -13,7 +13,6 @@ import {
   getEffectiveAssistantContextLimit,
   pruneMessagesToFit,
 } from '../assistant/contextUsage';
-import { parseSseLines } from '../assistant/sseUtils';
 import { ASSISTANT_MODEL_STORAGE_KEY } from '../assistant/storageKeys';
 import { useEngagement } from '../context/EngagementContext';
 import { useSettings } from '../context/SettingsContext';
@@ -51,7 +50,25 @@ export default function Assistant() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [renaming, setRenaming] = useState(false);
   const [titleInput, setTitleInput] = useState('');
-  const drafts = useRef({});
+  const submittingRef = useRef(new Set());
+  const [submittingKeys, setSubmittingKeys] = useState(new Set());
+  const [activeRun, setActiveRun] = useState(null);
+  const [runStatuses, setRunStatuses] = useState({});
+  const runRoot = `/assistant/engagements/${engagementId}/threads/${threadId}/runs`;
+  const draftKey = key => `redledger:assistant-draft:${key}`;
+  const readDraft = key => { try { return sessionStorage.getItem(draftKey(key)) || ''; } catch { return ''; } };
+  const saveDraft = (key, value) => { try { if (value) sessionStorage.setItem(draftKey(key), value); else sessionStorage.removeItem(draftKey(key)); } catch { /* Storage may be unavailable. */ } };
+  const mutationVersion = useRef(0);
+  const requestIds = useRef({});
+  const pendingKey = key => `redledger:assistant-request:${key}`;
+  const readPending = key => {
+    if (requestIds.current[key]) return requestIds.current[key];
+    try { return JSON.parse(sessionStorage.getItem(pendingKey(key)) || 'null'); } catch { return null; }
+  };
+  const savePending = (key, value) => {
+    requestIds.current[key] = value;
+    try { if (value) sessionStorage.setItem(pendingKey(key), JSON.stringify(value)); else sessionStorage.removeItem(pendingKey(key)); } catch { /* Keep the in-memory retry ID. */ }
+  };
   const activeKey = `${engagementId}:${threadId}`;
   const activeKeyRef = useRef(activeKey);
   activeKeyRef.current = activeKey;
@@ -70,13 +87,12 @@ export default function Assistant() {
   const model = settings.assistant_model || localStorage.getItem(ASSISTANT_MODEL_STORAGE_KEY) || '';
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const loading = submittingKeys.has(activeKey) || ['queued', 'running'].includes(activeRun?.status);
   const [historyError, setHistoryError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyReload, setHistoryReload] = useState(0);
   const [modelsLoading, setModelsLoading] = useState(true);
   const scrollContainerRef = useRef(null);
-  const chatAbortRef = useRef(null);
   /** When true, new tokens scroll the panel to the bottom; user scrolling up clears until they return to the bottom. */
   const stickToBottomRef = useRef(true);
   const [noteSelectionUi, setNoteSelectionUi] = useState(null);
@@ -98,12 +114,6 @@ export default function Assistant() {
   }, [engagementId, selectEngagement]);
 
   useEffect(() => {
-    return () => {
-      chatAbortRef.current?.abort();
-    };
-  }, []);
-
-  useEffect(() => {
     if (!engagementId) return;
     let cancelled = false;
     setThreadsLoading(true); setThreadsError('');
@@ -117,20 +127,69 @@ export default function Assistant() {
   }, [engagementId, historyReload]);
 
   useEffect(() => {
-    chatAbortRef.current?.abort();
-    setLoading(false); setRenaming(false); setNoteSelectionUi(null);
-    setInput(drafts.current[activeKey] || '');
+    setActiveRun(null); setRenaming(false); setNoteSelectionUi(null);
+    setInput(readDraft(activeKey));
     stickToBottomRef.current = true;
     setMessages([]); setHistoryError('');
     if (!engagementId || !threadId) { setHistoryLoading(false); return; }
     let cancelled = false;
+    let timer;
+    let loaded = false;
+    let pollDelay = 1000;
     setHistoryLoading(true);
-    api.get(`${threadRoot}/${threadId}/messages`)
-      .then(({ data }) => { if (!cancelled) setMessages(data); })
-      .catch(() => { if (!cancelled) setHistoryError('Chat history could not be loaded. Retry before sending.'); })
-      .finally(() => { if (!cancelled) setHistoryLoading(false); });
-    return () => { cancelled = true; };
+    const refresh = async () => {
+      const version = mutationVersion.current;
+      try {
+        const [history, run] = await Promise.all([
+          api.get(`${threadRoot}/${threadId}/messages`),
+          api.get(`${runRoot}/latest`),
+        ]);
+        if (cancelled || version !== mutationVersion.current) return;
+        const pending = readPending(activeKey);
+        if (pending && pending.id === run.data?.request_id) {
+          if (readDraft(activeKey).trim() === pending.text) {
+            saveDraft(activeKey, '');
+            setInput('');
+          }
+          savePending(activeKey, null);
+        }
+        setMessages(history.data.map(message => run.data && message.id === run.data.assistant_message_id
+          ? { ...message, content: run.data.content || message.content } : message));
+        setActiveRun(run.data);
+        setRunStatuses(previous => ({ ...previous, [threadId]: run.data?.status }));
+        loaded = true;
+        pollDelay = ['queued', 'running'].includes(run.data?.status) ? 1000 : 5000;
+        setHistoryError('');
+      } catch {
+        pollDelay = 1000;
+        if (!cancelled) setHistoryError(loaded
+          ? 'Chat updates could not be loaded. Saved messages are retained; retrying…'
+          : 'Chat history could not be loaded. Retry before sending.');
+      } finally {
+        if (!cancelled) {
+          setHistoryLoading(false);
+          timer = setTimeout(refresh, pollDelay);
+        }
+      }
+    };
+    refresh();
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [engagementId, threadId, historyReload]);
+
+  useEffect(() => {
+    if (!engagementId) return;
+    let cancelled = false;
+    let timer;
+    const refresh = async () => {
+      try {
+        const { data } = await api.get(threadRoot);
+        if (!cancelled) setThreads(data);
+      } catch { /* Keep the conversation list during a temporary outage. */ }
+      if (!cancelled) timer = setTimeout(refresh, 3000);
+    };
+    timer = setTimeout(refresh, 3000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [engagementId]);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -224,7 +283,7 @@ export default function Assistant() {
 
 
   const newChat = async () => {
-    if (loading || threadBusy || !engagementId) return;
+    if (threadBusy || !engagementId) return;
     setThreadBusy(true);
     try {
       const { data } = await api.post(threadRoot, { title: 'New chat' });
@@ -248,166 +307,63 @@ export default function Assistant() {
     try {
       await api.delete(`${threadRoot}/${target.id}`);
       const remaining = threads.filter(thread => thread.id !== target.id);
-      setThreads(remaining); delete drafts.current[`${engagementId}:${target.id}`];
+      setThreads(remaining); saveDraft(`${engagementId}:${target.id}`, ''); savePending(`${engagementId}:${target.id}`, null);
       if (threadId === target.id) selectThread(remaining[0]?.id || '', true);
       toast.success('Conversation deleted');
     } catch { toast.error('Conversation could not be deleted. Your history is still available.'); }
     finally { setThreadBusy(false); }
   };
 
-  const stopGeneration = useCallback(() => {
-    chatAbortRef.current?.abort();
-  }, []);
+  const stopGeneration = async () => {
+    if (!activeRun?.id) return;
+    const requestKey = activeKey;
+    try {
+      const { data } = await api.post(`${runRoot}/${activeRun.id}/cancel`);
+      mutationVersion.current += 1;
+      if (activeKeyRef.current === requestKey) setActiveRun(data);
+    } catch { toast.error('Could not stop this reply. Please retry.'); }
+  };
 
   const send = async () => {
     const text = input.trim();
-    if (!text || !model || historyLoading || historyError || threadsError || loading || !engagementId || !threadId) return;
+    if (!text || !model || historyLoading || historyError || threadsError || loading || !engagementId || !threadId || submittingRef.current.has(activeKey)) return;
     const requestKey = activeKey;
-    const savePath = `${threadRoot}/${threadId}/messages`;
-    const updateMessages = change => { if (activeKeyRef.current === requestKey) setMessages(change); };
-
+    mutationVersion.current += 1;
+    submittingRef.current.add(requestKey);
+    setSubmittingKeys(new Set(submittingRef.current));
     stickToBottomRef.current = true;
-
-    const userMsg = { role: 'user', content: text };
-    const nextMessages = [...messages, userMsg];
-    updateMessages(nextMessages);
-    setInput('');
-    drafts.current[requestKey] = '';
-    setLoading(true);
-
-    let assistantContent = '';
-    let shouldSave = true;
-
-    updateMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
-
+    const nextMessages = [...messages.filter(message => message.content), { role: 'user', content: text }];
     const systemText = settings.assistant_system_prompt?.trim() || '';
     const contextLimit = getEffectiveAssistantContextLimit(selectedModelMeta, settings.assistant_context_limit);
     const { pruned, trimmed } = pruneMessagesToFit(nextMessages, systemText, contextLimit);
     if (trimmed) toast('Context trimmed — oldest messages removed to fit token budget', { icon: '✂️' });
     const apiMessages = [];
-    if (systemText) {
-      apiMessages.push({ role: 'system', content: systemText });
-    }
+    if (systemText) apiMessages.push({ role: 'system', content: systemText });
     apiMessages.push(...pruned.map(({ role, content }) => ({ role, content })));
-
-    const ac = new AbortController();
-    chatAbortRef.current = ac;
-
-    const decoder = new TextDecoder();
-    let carry = '';
-
+    const pending = readPending(requestKey);
+    const requestId = pending?.text === text ? pending.id : crypto.randomUUID();
+    savePending(requestKey, { text, id: requestId });
     try {
-      const res = await fetch(`/api/assistant/engagements/${engagementId}/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': api.defaults.headers.common['X-CSRF-Token'] || '' },
-        body: JSON.stringify({
-          model,
-          thread_id: threadId,
-          messages: apiMessages,
-          stream: true,
-        }),
-        signal: ac.signal,
+      const { data } = await api.post(runRoot, {
+        model, messages: apiMessages, request_id: requestId,
       });
-
-      if (!res.ok) {
-        const errText = await res.text().catch(() => res.statusText);
-        throw new Error(errText || `HTTP ${res.status}`);
-      }
-
-      const reader = res.body?.getReader();
-      if (!reader) throw new Error('No response body');
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        carry += decoder.decode(value, { stream: true });
-        const { rest, deltas, hadError, lookups, notices } = parseSseLines(carry);
-        carry = rest;
-        for (const notice of notices) toast(notice);
-        if (lookups.length) updateMessages(previous => {
-          const copy = [...previous]; const last = copy.length - 1;
-          if (copy[last]?.role === 'assistant') copy[last] = { ...copy[last], lookup: lookups.at(-1) };
-          return copy;
-        });
-        if (deltas.length) {
-          assistantContent += deltas.join('');
-          updateMessages((prev) => {
-            const copy = [...prev];
-            const last = copy.length - 1;
-            if (last >= 0 && copy[last].role === 'assistant') {
-              copy[last] = { ...copy[last], content: assistantContent };
-            }
-            return copy;
-          });
-        }
-        if (hadError) throw new Error(hadError);
-      }
-
-      const { deltas: tailDeltas, hadError: tailErr } = parseSseLines(carry + '\n');
-      if (tailDeltas.length) {
-        assistantContent += tailDeltas.join('');
-        updateMessages((prev) => {
-          const copy = [...prev];
-          const last = copy.length - 1;
-          if (last >= 0 && copy[last].role === 'assistant') {
-            copy[last] = { ...copy[last], content: assistantContent };
-          }
-          return copy;
-        });
-      }
-      if (tailErr) throw new Error(tailErr);
-    } catch (e) {
-      const aborted =
-        (typeof DOMException !== 'undefined' && e instanceof DOMException && e.name === 'AbortError') ||
-        (e instanceof Error && e.name === 'AbortError');
-      if (aborted) {
-        const { deltas: tailDeltas } = parseSseLines(carry + '\n');
-        if (tailDeltas.length) assistantContent += tailDeltas.join('');
-        updateMessages((prev) => {
-          if (!prev.length || prev[prev.length - 1]?.role !== 'assistant') return prev;
-          const copy = [...prev];
-          const last = copy.length - 1;
-          copy[last] = { ...copy[last], content: assistantContent };
-          return copy;
-        });
-      } else {
-        const raw = e instanceof Error ? e.message : String(e);
-        const msg = raw || 'Request failed';
-        toast.error(msg.length > 120 ? `${msg.slice(0, 120)}…` : msg);
-        shouldSave = Boolean(assistantContent.trim());
-        if (shouldSave) {
-          assistantContent += '\n\n> Reply interrupted. Send a follow-up to continue from the available context.';
-          updateMessages(previous => {
-            const copy = [...previous]; const last = copy.length - 1;
-            if (copy[last]?.role === 'assistant') copy[last] = { ...copy[last], content: assistantContent };
-            return copy;
-          });
-        } else {
-          if (activeKeyRef.current === requestKey) { setInput(text); drafts.current[requestKey] = text; }
-          updateMessages((prev) => {
-            const p = [...prev];
-            if (p.length && p[p.length - 1]?.role === 'assistant') p.pop();
-            if (p.length && p[p.length - 1]?.role === 'user') p.pop();
-            return p;
-          });
-        }
-      }
-    } finally {
-      if (chatAbortRef.current === ac) chatAbortRef.current = null;
-      if (activeKeyRef.current === requestKey) setLoading(false);
-    }
-
-    if (shouldSave && assistantContent) {
-      try {
-        await api.post(savePath, [
-          { role: 'user', content: text },
-          { role: 'assistant', content: assistantContent },
+      mutationVersion.current += 1;
+      savePending(requestKey, null);
+      if (readDraft(requestKey).trim() === text) saveDraft(requestKey, '');
+      setRunStatuses(previous => ({ ...previous, [threadId]: data.status }));
+      if (activeKeyRef.current === requestKey) {
+        setInput(previous => previous.trim() === text ? '' : previous);
+        setActiveRun(data);
+        setMessages([...messages,
+          { id: data.user_message_id, role: 'user', content: text },
+          { id: data.assistant_message_id, role: 'assistant', content: data.content || '' },
         ]);
-        if (activeKeyRef.current === requestKey) {
-          const { data } = await api.get(threadRoot);
-          if (activeKeyRef.current === requestKey) setThreads(data);
-        }
-      } catch { toast.error('This reply could not be saved. Copy it before leaving or reloading.'); }
+      }
+    } catch (error) {
+      toast.error(error.message || 'The question could not be sent. Your draft is retained.');
+    } finally {
+      submittingRef.current.delete(requestKey);
+      setSubmittingKeys(new Set(submittingRef.current));
     }
   };
 
@@ -491,19 +447,20 @@ export default function Assistant() {
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
         <aside aria-label="Conversations" className="flex min-h-0 shrink-0 items-center gap-2 rounded-xl border border-border bg-card p-2 lg:w-60 lg:flex-col lg:items-stretch lg:p-3">
-          <button type="button" className="btn-primary flex shrink-0 items-center justify-center gap-2 lg:w-full" onClick={newChat} disabled={loading || threadBusy || threadsLoading}>
+          <button type="button" className="btn-primary flex shrink-0 items-center justify-center gap-2 lg:w-full" onClick={newChat} disabled={threadBusy || threadsLoading}>
             <Plus className="h-4 w-4" /> New chat
           </button>
           {threadsLoading && <p role="status" className="mt-3 text-xs text-text-muted">Loading conversations…</p>}
           {threadsError && <div role="alert" className="mt-3 text-sm">{threadsError}<button className="btn-secondary mt-2" onClick={() => setHistoryReload(value => value + 1)}>Retry conversations</button></div>}
           <div className="flex min-h-0 min-w-0 flex-1 gap-1 overflow-x-auto overscroll-contain lg:mt-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
-            {threads.map(thread => <button key={thread.id} type="button" aria-current={thread.id === threadId ? 'page' : undefined} disabled={loading || threadBusy}
+            {threads.map(thread => <button key={thread.id} type="button" aria-current={thread.id === threadId ? 'page' : undefined} disabled={threadBusy}
               onClick={() => selectThread(thread.id)} className={clsx('max-w-52 shrink-0 truncate rounded-lg px-3 py-2 text-left text-sm lg:max-w-none', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
               {thread.title}
+              {['queued', 'running'].includes(thread.latest_run?.status || runStatuses[thread.id]) && <span className="ml-2 text-xs" aria-label="Reply in progress">· Thinking</span>}
             </button>)}
           </div>
           {!threadsLoading && !threadsError && !threads.length && <p className="mt-3 text-xs text-text-muted">Start a chat for your first topic.</p>}
-          {loading && <p className="mt-3 text-xs text-text-muted">Stop the reply to switch conversations.</p>}
+          {loading && <p className="sr-only text-xs text-text-muted lg:not-sr-only lg:mt-3">Replies continue while you switch chats or leave this page.</p>}
         </aside>
         <section aria-label="Current conversation" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {activeThread && <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
@@ -511,7 +468,7 @@ export default function Assistant() {
               <input autoFocus aria-label="Conversation title" className="input min-w-0 flex-1" value={titleInput} maxLength={160} onChange={e => setTitleInput(e.target.value)} />
               <button className="btn-primary" disabled={threadBusy || !titleInput.trim()}>Save</button><button type="button" className="btn-ghost" onClick={() => setRenaming(false)}>Cancel</button>
             </form> : <h2 className="min-w-0 flex-1 truncate font-medium" title={activeThread.title}>{activeThread.title}</h2>}
-            {!renaming && <button type="button" aria-label="Rename conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => { setTitleInput(activeThread.title); setRenaming(true); }}><Pencil className="h-4 w-4" /></button>}
+            {!renaming && <button type="button" aria-label="Rename conversation" className="btn-ghost" disabled={threadBusy} onClick={() => { setTitleInput(activeThread.title); setRenaming(true); }}><Pencil className="h-4 w-4" /></button>}
             <button type="button" aria-label="Delete conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => setDeleteTarget(activeThread)}><Trash2 className="h-4 w-4" /></button>
           </div>}
       {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
@@ -529,6 +486,8 @@ export default function Assistant() {
           )}
           {messages.map((m, i) => {
             const streamingHere = loading && i === messages.length - 1 && m.role === 'assistant';
+            const lookup = streamingHere ? activeRun?.lookup : null;
+            const runHere = m.id === activeRun?.assistant_message_id;
             return (
               <div
                 key={i}
@@ -544,7 +503,7 @@ export default function Assistant() {
                 }`}
               >
                 <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-text-muted">{m.role}</div>
-                {streamingHere && m.lookup && <p role="status" className="mb-2 text-xs text-text-muted">{m.lookup.tool.includes('source') ? 'Checking associated source…' : 'Looking up engagement records…'}</p>}
+                {streamingHere && lookup && <p role="status" className="mb-2 text-xs text-text-muted">{lookup.tool?.includes('source') ? 'Checking associated source…' : 'Looking up engagement records…'}</p>}
                 <div className="text-sm leading-relaxed [&_.markdown-body]:text-sm [&_.markdown-body]:leading-relaxed [&_.markdown-body_h1]:!text-base [&_.markdown-body_h2]:!text-sm [&_.markdown-body_h3]:!text-sm [&_.markdown-body_pre]:!text-xs">
                   {m.content ? (
                     <MarkdownViewer content={m.content} allowImages={false} />
@@ -552,6 +511,9 @@ export default function Assistant() {
                     <ThinkingIndicator />
                   ) : null}
                 </div>
+                {runHere && activeRun?.error && <p role="alert" className="mt-2 text-sm text-danger">{activeRun.error}</p>}
+                {runHere && activeRun?.status === 'cancelled' && <p className="mt-2 text-xs text-text-muted">Reply stopped. Your question and any partial reply are saved.</p>}
+                {runHere && activeRun?.status === 'interrupted' && <p role="status" className="mt-2 text-xs text-text-muted">Reply interrupted by a server restart. Your question is saved; send a follow-up to continue.</p>}
               </div>
             );
           })}
@@ -563,7 +525,7 @@ export default function Assistant() {
             className="textarea !min-h-0 h-16 !resize-none overflow-y-auto"
             placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
             value={input}
-            onChange={(e) => { setInput(e.target.value); drafts.current[activeKey] = e.target.value; }}
+            onChange={(e) => { setInput(e.target.value); saveDraft(activeKey, e.target.value); }}
             onKeyDown={onKeyDown}
             disabled={!threadId || historyLoading || !!historyError || !!threadsError || loading || !model}
           />

@@ -23,9 +23,19 @@ horizontally beside New chat; on desktop it scrolls vertically. The assistant
 fits the available window height, with scrolling contained in the conversation
 and topic list while the composer stays visible. The selected conversation is
 reflected in the URL, so a link or reload can return to it. Drafts are retained
-while switching conversations in the current page session. Stop an active reply
-before switching chats; separate conversation histories do not imply parallel
-model generations in the same page.
+in this browser tab while navigating between topics and sections.
+
+Sending saves your question immediately and starts a background reply. You can
+leave Assistant, reload the page, or choose **New chat** and ask another question
+while the first conversation is still working. Return to a conversation to see
+its latest progress and saved reply. Each conversation permits one pending reply;
+different conversations can run concurrently. The configured provider determines
+whether model requests execute together or wait in its own queue.
+
+**Stop** cancels only the selected conversation's pending reply and preserves
+the question and any partial answer. Failed requests also retain the question
+and partial text. If the application server restarts, unfinished replies are
+marked interrupted rather than silently disappearing or being sent again.
 
 Deleting a conversation removes only that conversation and its messages, after
 confirmation. Other chats remain. Conversation access follows the engagement's
@@ -37,6 +47,7 @@ Migration 9 adds conversation records and a message-to-conversation link without
 rewriting original message IDs, content or timestamps. Legacy chat API routes
 continue to address the previous conversation. Complete private recovery backups
 preserve all conversations; legacy engagement transfer ZIPs remain incomplete.
+Migration 10 adds background reply records without changing existing messages.
 
 ## Engagement context
 

@@ -45,7 +45,7 @@ bootstrap password from the deployment environment and recreate the container.
 | Assets and credentials | Asset hierarchy, notes, tags, linked findings; encrypted and masked credential values with explicit audited reveal and support for vault references |
 | Existing workflows | Tool output, Nmap XML and Burp imports, phase checklists, guides, payload references and the existing code-review workspace |
 | Personalization | Existing themes, accent colors and customization; grouped navigation and responsive layouts |
-| Optional AI | Separate conversations with engagement-wide record/source lookups, repository-aware finding chat and a shared model in Settings; disabled until explicitly enabled |
+| Optional AI | Concurrent assistant conversations that keep working while you navigate, engagement-wide record/source lookups, repository-aware finding chat and a shared model in Settings; disabled until explicitly enabled |
 
 ### Work through findings without losing context
 

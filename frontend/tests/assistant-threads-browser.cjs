@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { chromium, request } = require('playwright');
+const installRuns = require('./assistant-run-mock.cjs');
 if (process.env.REDLEDGER_SYNTHETIC_TESTS !== '1' || !process.env.REDLEDGER_TEST_PASSWORD) throw new Error('Use the isolated synthetic test runner');
 const baseURL = process.env.REDLEDGER_TEST_URL;
 (async () => {
@@ -16,19 +17,18 @@ const baseURL = process.env.REDLEDGER_TEST_URL;
       const root=`/api/chat/engagement/${eid}/threads`;
       await post(`/chat/engagement/${eid}`,[{role:'assistant',content:'SYNTHETIC_LEGACY_HISTORY'}]);
       const context=await browser.newContext({storageState:await api.storageState(),viewport:{width,height:1000}});
-      const page=await context.newPage(); const errors=[]; const payloads=[]; const imageRequests=[];
+      const page=await context.newPage(); const errors=[]; const imageRequests=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.route('https://synthetic-image.invalid/**',route=>{imageRequests.push(route.request().url());return route.abort();});
       await page.route('**/api/assistant/models',r=>r.fulfill({json:{data:[{id:'synthetic-settings-model'}]}}));
-      await page.route('**/api/assistant/engagements/*/chat',async route=>{
-        const body=route.request().postDataJSON(); payloads.push(body);
+      const {payloads} = await installRuns(page, api, headers, async (body, run, complete) => {
         assert.equal(body.model,'synthetic-settings-model');
-        assert(body.thread_id, 'Engagement chat must identify the active conversation');
         if (body.messages.at(-1).content === 'Simulate interrupted reply') {
-          return route.fulfill({contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{content:'Synthetic partial answer'}}]})+'\n\ndata: '+JSON.stringify({error:{message:'Synthetic provider interrupted'}})+'\n\n'});
+          await complete(run.thread_id, 'Synthetic partial answer', 'failed', 'Synthetic provider interrupted');
+          return;
         }
         const answer=body.messages.at(-1).content.includes('route') ? '**Routing reply**\n\n```text\nGET /synthetic\n```' : 'Evidence reply\n\n![Synthetic remote image](https://synthetic-image.invalid/track)';
-        await route.fulfill({contentType:'text/event-stream',body:'data: '+JSON.stringify({context_lookup:{tool:'read_record',status:'reading'}})+'\n\ndata: '+JSON.stringify({choices:[{delta:{content:answer}}]})+'\n\ndata: [DONE]\n\n'});
+        await complete(run.thread_id, answer);
       });
       await page.goto(`${baseURL}/e/${eid}/assistant`);
       await page.getByText('SYNTHETIC_LEGACY_HISTORY',{exact:true}).waitFor();
@@ -60,11 +60,9 @@ const baseURL = process.env.REDLEDGER_TEST_URL;
       await conversation.getByText('Evidence reply',{exact:true}).waitFor();
       assert(!JSON.stringify(payloads.at(-1)).includes('Routing reply'),'A new topic must not send another chat history');
       await composer.fill('Simulate interrupted reply');
-      const savedPartial = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(`/threads/${evidenceId}/messages`));
       await composer.press('Enter');
       await conversation.getByText('Synthetic partial answer',{exact:true}).waitFor();
-      await conversation.getByText('Reply interrupted.',{exact:false}).waitFor();
-      assert((await savedPartial).ok());
+      await page.getByText('Synthetic provider interrupted',{exact:false}).first().waitFor();
       const partialHistory = await (await api.get(`${root}/${evidenceId}/messages`)).json();
       assert(partialHistory.at(-1).content.includes('Synthetic partial answer'));
 

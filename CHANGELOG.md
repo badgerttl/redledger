@@ -161,3 +161,13 @@
   Retain the 48-lookup total budget while accepting batches larger than four.
 - Distinguish provider timeouts, empty replies and malformed streams using safe
   diagnostic codes without exposing prompts or provider error bodies.
+
+### Background assistant conversations
+
+- Save questions immediately and generate replies independently of the Assistant
+  page. Navigate away, reload or ask in another chat while replies are pending.
+- Show per-conversation progress and cancel only the selected reply. Retain
+  partial answers and tab drafts, with duplicate-send protection for retries.
+- Add migration 10 for durable generation status, engagement-scoped access,
+  deletion safeguards and private recovery. Interrupted server jobs retain
+  messages and are never automatically resent to the provider.
