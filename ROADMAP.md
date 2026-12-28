@@ -39,14 +39,21 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
 - [x] Report workspace: templates/branding/readiness/sign-off/history/content audience.
 - [x] Acceptance: lifecycle, evidence retention and report audience integration tests.
 
-## Phase 4 — engineering and release (in progress)
+## Phase 4 — engineering and release (implemented; native ARM64 acceptance pending)
 
-- [ ] Versioned additive migrations and tested upgrade/restore procedures.
-- [ ] Deterministic AMD64/ARM64 non-root images, health checks and permissions.
-- [ ] Backend/frontend CI covering parity, restore, authorization, retention and UI.
-- [ ] Synthetic demo, screenshots, walkthrough, README, changelog and deployment docs.
-- [ ] Acceptance: clean installation and existing-database upgrade tests; both image
-  architectures verified; no real engagement data in artifacts.
+- [x] Versioned additive migrations and tested original-schema upgrades/restores.
+- [x] Pinned multi-platform base images, hash-locked dependencies, offline guide
+  inputs, non-root execution, read-only source, health checks and permissions.
+- [x] Backend/frontend CI covering parity, restore, authorization, retention and UI.
+- [x] Synthetic demo, screenshots, walkthrough, README, changelog and deployment docs.
+- [x] Clean hash-locked installation: 39 backend tests; seven browser suites at
+  desktop/narrow sizes; production build; zero npm advisories; self-hosted fonts.
+- [x] AMD64 image: default UID and host-UID bind mounts, original/derivative evidence,
+  immutable report bytes, restart and complete private backup/restore through HTTP.
+- [ ] Native ARM64 image build and runtime verification. Base manifests and all
+  binary runtime wheels were verified for ARM64; native CI is configured but has
+  not run. The local builder supports AMD64/386 only. No privileged emulation,
+  production data access, remote publishing or deployment was performed.
 
 ## Current validation and remaining risks
 
@@ -82,3 +89,11 @@ evidence, report workspace, and mocked AI sharing. Production build passes.
 Static-image rectangle redaction is supported; other formats require reviewed
 redaction. Sign-off is an application review record. Already-reused historical IDs
 require private operator review; unknown orphan ownership is never guessed.
+
+## Release validation
+
+The final AMD64 image passed health, authentication, UI, evidence integrity and all
+report formats; the same bytes survived restart and a stopped-source recovery
+archive restored into a new runtime path. Disposable test containers/volumes were
+removed. CI uses pinned actions and separate native AMD64/ARM64 runners. The next
+release priority is executing native ARM64 CI before calling that platform accepted.

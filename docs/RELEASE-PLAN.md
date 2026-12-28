@@ -1,9 +1,11 @@
 # Phase 4 release implementation plan
 
-Status: inspection complete; implementation waits for Phase 3 acceptance. This plan
-does not claim image or CI validation. Inspection used source/configuration and
-container-tool metadata only; no engagement database or production container was
-read, started, stopped, or changed.
+Status: Phase 3 accepted; implementation and local release checks complete. The pinned
+AMD64 image, clean hash-locked backend suite, offline guide verification and cache
+tests pass. See ROADMAP.md for final acceptance status and BUILD.md for maintained
+commands. ARM64 native CI execution remains pending. This original plan records
+the intended commit scope; no production data or deployment was inspected or
+changed during implementation.
 
 ## Verified starting point
 
