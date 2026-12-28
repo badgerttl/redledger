@@ -63,7 +63,7 @@ const baseURL = process.env.REDLEDGER_TEST_URL || 'http://127.0.0.1:8765';
       await panel.getByRole('alert').filter({ hasText: 'Could not refresh scan history' }).waitFor();
       failHistory = false;
       await panel.getByRole('button', { name: 'Refresh scan history', exact: true }).click();
-      await panel.getByText('No Semgrep scans have run for this engagement.', { exact: true }).waitFor();
+      await panel.getByText('No Semgrep history for this engagement.', { exact: true }).waitFor();
       await panel.getByText('Scan settings', { exact: true }).click();
       await panel.getByLabel('Workers', { exact: true }).fill('1');
       await panel.getByLabel('Timeout (seconds)', { exact: true }).fill('120');

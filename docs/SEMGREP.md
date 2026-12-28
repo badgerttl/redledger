@@ -90,3 +90,10 @@ results. Complete private backups preserve scan history, cached rule versions,
 results and source under the default `DATA_DIR/scan`. If `SCAN_DIR` is external,
 back it up separately. Unfinished jobs become interrupted after restart/restore.
 For source installation, see [runtime packaging](SEMGREP-PACKAGING.md).
+
+## Delete scan history
+
+Administrators can choose **Delete** on one finished entry or **Clear finished
+history** for the current engagement. Clearing includes entries older than the
+100 shown. Confirming permanently removes the selected history and its settings
+and diagnostics. Queued and running jobs, saved results and uploaded files remain.

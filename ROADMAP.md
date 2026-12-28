@@ -168,3 +168,9 @@ Coverage and operational limits are documented in [SEMGREP.md](docs/SEMGREP.md).
   browser suites pass, as do AMD64 container restart/recovery checks.
 - [x] Official profiles cached and configurable settings enabled on port 8765;
   Ollama retained. No user-uploaded repository was scanned during validation.
+
+## Semgrep history management
+
+- [x] Confirm individual or bulk deletion of finished entries within one engagement.
+- [x] Verify administrator access and retention of active jobs, results and files.
+- [x] Verify cancellation, deletion and reload at 390px and 1440px with synthetic data.
