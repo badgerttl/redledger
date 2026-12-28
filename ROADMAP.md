@@ -174,3 +174,13 @@ Coverage and operational limits are documented in [SEMGREP.md](docs/SEMGREP.md).
 - [x] Confirm individual or bulk deletion of finished entries within one engagement.
 - [x] Verify administrator access and retention of active jobs, results and files.
 - [x] Verify cancellation, deletion and reload at 390px and 1440px with synthetic data.
+
+## Diagnostics and remediation discussions
+
+- [x] Store bounded, sanitized error details with new history records and support filtering.
+- [x] Retain guided remediation questions and replies separately for each review result.
+- [x] Verify API scoping, provider consent and migration using synthetic fixtures.
+- [x] Check filtering and guided replies at 390px and 1440px with a mock provider.
+
+Legacy error details cannot be reconstructed. AI assistance is restricted to
+guided remediation and excludes repository access and exploit generation.
