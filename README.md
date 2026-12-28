@@ -189,3 +189,24 @@ No frontend rebuild is needed for guide changes. With `uvicorn --reload`, saving
 - Volume mounts use `:Z` for SELinux relabeling.
 - Image references in the Dockerfile use fully qualified names (e.g. `docker.io/library/...`) to avoid ambiguous registry prompts.
 - If `./data` is not writable: `chmod -R a+rwX ./data`
+
+### Report revision upgrade (in progress)
+
+New reports are stored in an additive `report_revisions` SQLite table created at
+startup. Existing database rows and legacy Markdown files are retained. Preview
+creates a saved revision; downloads use that revision even after findings change.
+Generate again to include later edits. Empty reports are supported. Old Markdown
+artifacts remain downloadable, but matching historical HTML/PDF cannot be recovered
+from those files; generate a new revision explicitly. PDF rendering is now required
+at generation time so all formats are frozen together.
+
+Development validation uses synthetic data in a temporary directory:
+
+```sh
+python -m pip install -r backend/requirements-test.txt
+python -m pytest backend/tests -q
+```
+
+See [ROADMAP.md](ROADMAP.md) for phased acceptance criteria and current status.
+The legacy engagement ZIP export is not yet a complete recovery backup; in
+particular it does not preserve new report revisions. Phase 1 remains in progress.
