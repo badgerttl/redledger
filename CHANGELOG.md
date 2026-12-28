@@ -91,3 +91,15 @@
   runtime; preserve JSON import and existing AI review workflows.
 - Retain existing results, deduplicate repeat matches, protect source boundaries,
   and add migration 6 plus backup/restore and authorization coverage.
+
+### Semgrep profiles, settings and scan diagnostics
+
+- Make official `p/default` the normal profile; offer explicit `auto`, private
+  versioned caching and rule refresh. Keep an attributed 103-rule offline fallback.
+- Expose scope, timeout, file/repository size, worker and memory controls in the UI;
+  record those settings for each run and remove the narrow extension allowlist.
+- Validate SQL injection, SSRF, traversal, command injection and XSS in invented
+  JavaScript/TypeScript fixtures; preserve existing scan results and JSON imports.
+- Show configured versus executed checks, provenance, skip reason totals and up
+  to 200 affected paths. Distinguish excluded directories from skipped files.
+- Migration 7 retains old scan history without inventing missing diagnostics.

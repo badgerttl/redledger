@@ -1,63 +1,92 @@
-# Built-in Semgrep scanning
+# Semgrep repository review
 
-Open an engagement, then **Work → Code Review → Semgrep**. As an administrator:
+Open an engagement, then **Work → Code Review → Semgrep**. Administrators can
+upload a source folder or choose one already uploaded through the AI reviewer.
+Select a rule profile, adjust **Scan settings** if needed, then choose **Run
+Semgrep**. Uploading alone does not start a scan. Results appear below the scanner;
+history retains status, coverage, cancellation and the settings used for each run.
 
-1. Choose **Upload repository** and select a local source folder, or select a
-   folder already uploaded through the AI code reviewer.
-2. Choose **Run Semgrep**. Scan history shows progress and supports cancellation.
-3. Review matches in the existing Semgrep results view below the scanner. Results
-   can be grouped and filtered using the existing controls.
+## Rule profiles
 
-Uploading does not start a scan. Semgrep runs on the RedLedger server without
-using Ollama. Repository code is parsed, never executed, built or installed.
-The source library remains administrator-only and shared, as in the existing
-AI reviewer. Results and history are restricted to the selected engagement.
-Engagement viewers/editors can read results; administrators start/cancel scans.
-Existing JSON import under **Tool Output → Add Output → Semgrep** remains available.
+- **Semgrep default (recommended)** is the normal selection. It downloads the
+  official `p/default` configuration on first use and caches it privately.
+- **Semgrep auto** explicitly selects the official `auto` configuration. In the
+  pinned CLI's registry protocol, it currently redirects to `p/default`.
+  Semgrep selects applicable rules locally based on the source it analyzes.
+- **Bundled offline checks** is an explicit fallback: 95 pinned njsscan
+  Node/Express checks plus eight RedLedger baseline checks. It is not silently
+  substituted when an official download fails.
 
-## Coverage and result handling
+Use **Refresh rules** to obtain a new official profile version. Otherwise scans
+reuse the cached version. Counts come from the actual configuration: the official
+profiles verified on 2026-12-28 contained 1,074 rules, but upstream counts can
+change. History records the profile, content hash and number of rules actually
+executed; configured rules are not all applicable to every repository.
 
-The bundled `redledger-baseline-v1` is an original, deliberately limited set of
-review checks for Python dynamic evaluation, shell-enabled subprocess calls,
-disabled TLS verification and debug mode; JavaScript/TypeScript evaluation and
-HTML insertion; Java runtime command execution; and PHP evaluation. It is not a
-replacement for a complete security audit or a comprehensive Semgrep ruleset.
-Matches require review, and zero matches does not establish security.
+The official rules are downloaded from fixed Semgrep HTTPS endpoints into
+`DATA_DIR/semgrep-rules`, with size limits, hash verification and owner-only
+permissions. No source, repository names, authentication tokens or metrics are
+sent in the download request. Scanning then uses those local rule files with
+metrics and version checks disabled. Official rule files are not redistributed
+in this repository or the Docker image. Their [upstream license](https://docs.semgrep.dev/licensing)
+applies to their use. See also [Semgrep rule selection](https://docs.semgrep.dev/running-rules).
 
-No rules are downloaded during a scan. The pinned Semgrep Community Edition
-runtime uses the bundled local configuration, with metrics and version checks
-disabled, isolated temporary settings, and no inherited provider tokens. See
-[Semgrep local configuration and metrics controls](https://docs.semgrep.dev/metrics).
-Repository-provided rule files, ignore settings and executable configuration are
-not used. Build/dependency directories and hidden directories are excluded.
+For an offline deployment, download the chosen official profile before going
+offline, or explicitly select the bundled profile. The bundled LGPL community
+pack retains [source, license and integrity notices](../backend/semgrep_rules/community/njsscan/NOTICE.md).
+The bundled profile has focused Node/Express coverage and smaller Python, Java
+and PHP baselines; it is not equivalent to the official default profile.
 
-The scanner selects `.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.java`, and `.php` files.
-Limits are 10,000 inspected file/directory entries, 100 MB copied source, 1 MB per
-file, 40 directory levels and five minutes per scan including snapshot preparation.
-Semgrep uses two workers, a five-second per-rule/file timeout and a 512 MB
-per-worker memory setting. Output is limited to 20 MB while streaming.
-Only one local scan runs at a time. Larger repositories should be split into
-source folders. Skipped files and parsing errors are shown in scan history;
-omitted supported files cause a partial result. `partial`, `failed`, `cancelled`
-and `interrupted` are distinct from completion.
+## UI scan settings
 
-Each run reads an isolated temporary snapshot, records its source hash and rule
-pack, and retains status/counts in SQLite. Snapshots are deleted after execution;
-uploaded source remains in the private source library. Rescans deduplicate by
-rule, path, location and message. Existing review results are retained, including
-when a later scan has zero matches; scan history counts describe that run.
-Results are not automatically promoted into client report findings.
+Each run records its validated settings. The UI provides:
 
-## Installation and recovery
+| Setting | Default | Allowed range |
+| --- | --- | --- |
+| Total timeout | 300 seconds | 60–1,800 seconds |
+| Maximum file size | 1 MB | 0.25–10 MB |
+| Maximum copied source | 100 MB | 10–500 MB |
+| Inspected file/directory entries | 10,000 | 100–100,000 |
+| Workers | 2 | 1–4 |
+| Memory setting per worker | 512 MB | 256–2,048 MB |
+| Include hidden directories | Off | On/off |
+| Excluded directory names | Dependencies/build/cache directories | Editable list |
 
-The container includes the hash-locked runtime in a separate Python environment.
-For a source installation, follow [Semgrep runtime packaging](SEMGREP-PACKAGING.md)
-and set `REDLEDGER_SEMGREP_BINARY` to its executable. No AI opt-in is needed for
-Semgrep. If the executable is missing, the UI shows it as unavailable.
+Git/SVN metadata is always excluded. Directory names apply at any depth. There
+is no RedLedger language-extension allowlist: readable text files in the selected
+scope reach Semgrep, which decides which have applicable rules. Binary files,
+size omissions, directory exclusions and engine targeting skips are reported.
+Repository ignore files do not override these explicit UI scope controls.
 
-Migration 6 adds `semgrep_scans` without modifying existing records. Complete
-private backups retain scan history and results. Uploads under the default
-`DATA_DIR/scan` are included in the private data-directory backup. If `SCAN_DIR`
-is overridden outside `DATA_DIR`, back up that separate storage explicitly.
-Legacy sharing exports omit scan history and list that omission. After restart
-or restoration, unfinished jobs become `interrupted`; they are not auto-resumed.
+The overall timeout includes rule resolution and source snapshot preparation.
+Fixed safeguards also include 40 levels of nesting, 20 MB of streamed output,
+and a five-second per-rule/file engine timeout. Only one local scan runs at a
+time. Larger limits require corresponding server memory and temporary storage;
+for example, the default 256 MB container `/tmp` allocation may need increasing
+for a 500 MB source limit. Resource exhaustion is reported, not silently hidden.
+
+## Coverage and retention
+
+The scanner parses an isolated temporary copy; it never executes source, installs
+dependencies, invokes a build, or sends source to Ollama. No arbitrary rule URL,
+shell argument or server filesystem root can be submitted through the scan API.
+The shared uploaded-source library remains administrator-only. Results/history
+are restricted to the engagement; viewers/editors can read them.
+
+History distinguishes completed, partial, failed, cancelled and interrupted jobs.
+It shows skipped-file reason totals and up to 200 affected paths, with a truncation
+notice. Directory exclusions are recorded separately without guessing descendant
+file counts. Old scans retain their original results and show unavailable details
+where coverage/settings were not recorded. Start a new scan for current profiles.
+
+Semgrep CE does not establish that an application is secure. Review findings and
+use additional review for business logic and gaps in single-file analysis.
+Existing results are retained across rescans, with duplicate rule/path/location/
+message matches suppressed. They are not automatically promoted to report findings.
+JSON import via **Tool Output → Add Output → Semgrep** remains available.
+
+Migration 7 adds profile, settings and coverage fields without rewriting earlier
+results. Complete private backups preserve scan history, cached rule versions,
+results and source under the default `DATA_DIR/scan`. If `SCAN_DIR` is external,
+back it up separately. Unfinished jobs become interrupted after restart/restore.
+For source installation, see [runtime packaging](SEMGREP-PACKAGING.md).
