@@ -1,0 +1,459 @@
+{
+  "version": 1,
+  "source": "https://github.com/OWASP/wstg",
+  "source_revision": "2f6c30465d53ee790910cac7244038a85a1ebd67",
+  "files": {
+    "guides/wstg/categories/api.md": {
+      "size": 462,
+      "sha256": "bef78b4b1804230d250ee5aee79c86124fe85eb991341ffc60f01d5c0ca972cb"
+    },
+    "guides/wstg/categories/authn.md": {
+      "size": 1177,
+      "sha256": "bb7cea0e7234e59aa3cc3a163f4ea8f875f367d29855152d2fbba13ed56dd9e2"
+    },
+    "guides/wstg/categories/authz.md": {
+      "size": 704,
+      "sha256": "1cf459aa7d27598db75836d7cee29f9b33a21be8bf778cfe2f6bba3d2c6bbc33"
+    },
+    "guides/wstg/categories/business.md": {
+      "size": 968,
+      "sha256": "718ebc7bb61a1ffe462e591832e5b1db7e2ca4237c820bea216a7ab33c621ea0"
+    },
+    "guides/wstg/categories/client.md": {
+      "size": 1379,
+      "sha256": "b1574ab309c925eb1cd17fa64dafaabcccba282bbe60926370e3a4c024d131ea"
+    },
+    "guides/wstg/categories/config.md": {
+      "size": 1329,
+      "sha256": "92a016a0bf69f9f90f961fca27f3485ff392146311fc77ecb398ffdc26136ff8"
+    },
+    "guides/wstg/categories/crypto.md": {
+      "size": 450,
+      "sha256": "0b5e37dbf4fffadcdd705ef137110205623398aca52d38e1af0affc795b77f6b"
+    },
+    "guides/wstg/categories/error.md": {
+      "size": 187,
+      "sha256": "bab308e09dfb83602f998da166f916eea441de2f1ace4197791cea89f67d2c88"
+    },
+    "guides/wstg/categories/identity.md": {
+      "size": 500,
+      "sha256": "c263ac3e21801ecfa8eda783a2302ac890c929ce0a65b2de0d65f277501d0be1"
+    },
+    "guides/wstg/categories/info.md": {
+      "size": 973,
+      "sha256": "adc1ca6db0613260754d9c593ac243785835bd07c914be24daa1ec0f41d4b851"
+    },
+    "guides/wstg/categories/input.md": {
+      "size": 2366,
+      "sha256": "b40e76e50d479c5d8af0990fab71a6cd8a0ebf4185616c724a8d2d297ee4f319"
+    },
+    "guides/wstg/categories/session.md": {
+      "size": 905,
+      "sha256": "4a77323c6f6d4541ac9834505f1c442b3c6669d7983ff7e26f9ab3ee38c36518"
+    },
+    "guides/wstg/index.json": {
+      "size": 25168,
+      "sha256": "b8bf5bbd3f82dd684fd47436897139a4b166d55928e3433b57574faa89879c84"
+    },
+    "guides/wstg/tests/WSTG-APIT-01.md": {
+      "size": 8780,
+      "sha256": "fc6a301e5444756c44e9555c21c07ed10d8b48075586ff6df9d3972cdcf7fc8c"
+    },
+    "guides/wstg/tests/WSTG-APIT-02.md": {
+      "size": 13271,
+      "sha256": "2a8b62afe1bb6bee2720682d9aaa241e31308b9f865e9adfe9f93f6c59c9069a"
+    },
+    "guides/wstg/tests/WSTG-APIT-03.md": {
+      "size": 5774,
+      "sha256": "3f256b9aaecdf585c83e91e3b145c2ca6981a4e0afed056b06685591bdf8f8ca"
+    },
+    "guides/wstg/tests/WSTG-ATHN-01.md": {
+      "size": 347,
+      "sha256": "1688890bfa00a00c8b92df389801a0d68c1f5ac680027328c2e6ee64e342622e"
+    },
+    "guides/wstg/tests/WSTG-ATHN-02.md": {
+      "size": 4495,
+      "sha256": "470cdaab9f8a7358685347953e242a160e3599e416cd1febfb09a6fb4e0771ed"
+    },
+    "guides/wstg/tests/WSTG-ATHN-03.md": {
+      "size": 9592,
+      "sha256": "a10e04b69b3df4faaa41dd98b5a54921096ab39d6ae71f52c412a7abe7535a35"
+    },
+    "guides/wstg/tests/WSTG-ATHN-04.md": {
+      "size": 7273,
+      "sha256": "105d428a8f8fa005a2812473339d25fb095f69058473230a3a8cbc54e44bea01"
+    },
+    "guides/wstg/tests/WSTG-ATHN-05.md": {
+      "size": 2561,
+      "sha256": "779f12056b48b381d623f1d60aa40a3f927279e66a936918b28a2f671be6116d"
+    },
+    "guides/wstg/tests/WSTG-ATHN-06.md": {
+      "size": 6410,
+      "sha256": "6dfd3e736454e35164888927f9f2d730afdff419dfb707263708c7406c349499"
+    },
+    "guides/wstg/tests/WSTG-ATHN-07.md": {
+      "size": 3249,
+      "sha256": "e0e8873aaa8ed864e08343424456ef304a7d96e41dfd03045119204069ce04ba"
+    },
+    "guides/wstg/tests/WSTG-ATHN-08.md": {
+      "size": 6246,
+      "sha256": "295f128030efe4ca1f348a4d9fb103553d198558d63dfe3622d8d9288faf8d0b"
+    },
+    "guides/wstg/tests/WSTG-ATHN-09.md": {
+      "size": 15732,
+      "sha256": "3abd7225918973a26022c58b82de8d143c5d1ab609726380a10e933786ca58d1"
+    },
+    "guides/wstg/tests/WSTG-ATHN-10.md": {
+      "size": 5962,
+      "sha256": "e2784fc55a04c06c2874b658df9b7fc4be4675e4f88f953f98ba78b83cb61d74"
+    },
+    "guides/wstg/tests/WSTG-ATHZ-01.md": {
+      "size": 10717,
+      "sha256": "5b3c2472f7cec6cef3f6e9702c4ba224acbb68f4b8c1d2cf3c34aafeb4f106c0"
+    },
+    "guides/wstg/tests/WSTG-ATHZ-02.md": {
+      "size": 8904,
+      "sha256": "f06c5113146a05dee16c0a2c3764179c59e1f498a2b83d90db476541dd179b97"
+    },
+    "guides/wstg/tests/WSTG-ATHZ-03.md": {
+      "size": 8561,
+      "sha256": "c2c954e4015b8697903f79fed04cff7c305c301cf685af58d214b1047e1302ee"
+    },
+    "guides/wstg/tests/WSTG-ATHZ-04.md": {
+      "size": 5865,
+      "sha256": "1a90528ef1417e5609cb6904cfb5da93fe01671c5cbc3da665e1d074f6fa907c"
+    },
+    "guides/wstg/tests/WSTG-BUSL-01.md": {
+      "size": 8749,
+      "sha256": "1d21df3e64264a12e80c00c8cbafc6b17747a750d688929327d1a74de6b3659b"
+    },
+    "guides/wstg/tests/WSTG-BUSL-02.md": {
+      "size": 6069,
+      "sha256": "6eec1d7efb412554f37dd25f2e9b654cebcaacb92e3c6307f9792812e6644037"
+    },
+    "guides/wstg/tests/WSTG-BUSL-03.md": {
+      "size": 5406,
+      "sha256": "c079485231e06e1ef737947bad707800aced2caa7e7d7b6a83c3d87281ac7af8"
+    },
+    "guides/wstg/tests/WSTG-BUSL-04.md": {
+      "size": 6838,
+      "sha256": "793b9e04fec1323b3cd471fcc90a97766654e5b47f0901e068694c1a7b38c0b4"
+    },
+    "guides/wstg/tests/WSTG-BUSL-05.md": {
+      "size": 4280,
+      "sha256": "d627711ae5a30fb84fc128918f413f5b1292a0a9b56851e33fc296c47f0b4579"
+    },
+    "guides/wstg/tests/WSTG-BUSL-06.md": {
+      "size": 3210,
+      "sha256": "b73d6ecf6152804cec704d80faa7be13af2629bffbfc25495d475395eb2a69e0"
+    },
+    "guides/wstg/tests/WSTG-BUSL-07.md": {
+      "size": 7218,
+      "sha256": "1399aed7bb26c31edf17644b74cf8c9424588ce895f4e74f2d05e41cbe3856ec"
+    },
+    "guides/wstg/tests/WSTG-BUSL-08.md": {
+      "size": 6817,
+      "sha256": "a54ab8f03355f320f63aa48684ee8453afdaa2082094a842bc173f541695ea05"
+    },
+    "guides/wstg/tests/WSTG-BUSL-09.md": {
+      "size": 4614,
+      "sha256": "5d602782de05523779aafe87a1626abc8326490d2f072eab1dc441d5f3ad87a4"
+    },
+    "guides/wstg/tests/WSTG-CLNT-01.md": {
+      "size": 7653,
+      "sha256": "9cb32ff0650e3dacd9e83c5122d2ef2f2a4d7c2aa8c1b26836e12157f0bca180"
+    },
+    "guides/wstg/tests/WSTG-CLNT-02.md": {
+      "size": 3859,
+      "sha256": "3bfd3c1a6128f900e838387cae0ffbe5feb194102f3bf9126603932c28de94fe"
+    },
+    "guides/wstg/tests/WSTG-CLNT-03.md": {
+      "size": 2270,
+      "sha256": "962e8aaba8ad8702baccdb4254d294e82018378770b2f2c245aba4cab6872339"
+    },
+    "guides/wstg/tests/WSTG-CLNT-04.md": {
+      "size": 3157,
+      "sha256": "038fa9dc94f862a495b45fac08e74462ecbe94d4cefd89d452397b75c6c6c205"
+    },
+    "guides/wstg/tests/WSTG-CLNT-05.md": {
+      "size": 3217,
+      "sha256": "cebbf149481115c033fea76afafedbd4e79da7bccf3cb0f2f9adfb361d97a957"
+    },
+    "guides/wstg/tests/WSTG-CLNT-06.md": {
+      "size": 4084,
+      "sha256": "4a7d8083343a4c6c7fc3c0899377ef586db96ae65ab6482b89741537831efa89"
+    },
+    "guides/wstg/tests/WSTG-CLNT-07.md": {
+      "size": 4182,
+      "sha256": "db315aa2fb13c56341588c7be91ef358b33d13d25d91ad5d310dc9ebb0b2b910"
+    },
+    "guides/wstg/tests/WSTG-CLNT-08.md": {
+      "size": 12091,
+      "sha256": "83f174cf19bdc6f81b4d90aaad2819253fe9055990194cd20381f48023cb8062"
+    },
+    "guides/wstg/tests/WSTG-CLNT-09.md": {
+      "size": 11819,
+      "sha256": "20ac442e8b6a8eeb3456dbe7a0265ff74550969b32a6806e095412b71a16c4dc"
+    },
+    "guides/wstg/tests/WSTG-CLNT-10.md": {
+      "size": 6878,
+      "sha256": "089f7abf4d60c34c09c8141c2d9866d593e2273abc3c4d7fede4af1f21c69f6a"
+    },
+    "guides/wstg/tests/WSTG-CLNT-11.md": {
+      "size": 6257,
+      "sha256": "8f31119088d709872c74b28f3ca1458a421a33447c30280b065ac92faef1274a"
+    },
+    "guides/wstg/tests/WSTG-CLNT-12.md": {
+      "size": 5748,
+      "sha256": "641fd24a82191b0a510055926934ba9515cd042b01c56f9d2300f182ab91de95"
+    },
+    "guides/wstg/tests/WSTG-CONF-01.md": {
+      "size": 10391,
+      "sha256": "f709bf8ed3fe405fdddfcd54323ac9a55a8a5af4a66c3ee84b1dc1201be0011f"
+    },
+    "guides/wstg/tests/WSTG-CONF-02.md": {
+      "size": 9479,
+      "sha256": "f15467b44116ffd5af26619b8643980a20edfb549c7c82635f94018445040fc3"
+    },
+    "guides/wstg/tests/WSTG-CONF-03.md": {
+      "size": 7353,
+      "sha256": "ff86a51694b869d31b2b3ec28f780dec86fce337e0838a3d5071319cdc31176b"
+    },
+    "guides/wstg/tests/WSTG-CONF-04.md": {
+      "size": 18754,
+      "sha256": "fcab2203df7ae3fc348055eb147b5d97f4c4fabbd826bbad11463976d7261673"
+    },
+    "guides/wstg/tests/WSTG-CONF-05.md": {
+      "size": 6591,
+      "sha256": "6dad885ff20a7e2f5d6bf965b7c66b4998809aea213690b772669c374576fd6d"
+    },
+    "guides/wstg/tests/WSTG-CONF-06.md": {
+      "size": 12371,
+      "sha256": "cea6052c48383c354b25cc46d768b777fe679db58c93b216c664050c1e38d1cf"
+    },
+    "guides/wstg/tests/WSTG-CONF-07.md": {
+      "size": 2795,
+      "sha256": "e9ce2a8e7f12c8edc479345fde160c5c589a152f3748e3497fa7e7feb243368f"
+    },
+    "guides/wstg/tests/WSTG-CONF-08.md": {
+      "size": 109,
+      "sha256": "d36d63a8657dc53470bd22ce374ee288b000881fa2a30538f1e6716a7ca25f32"
+    },
+    "guides/wstg/tests/WSTG-CONF-09.md": {
+      "size": 2195,
+      "sha256": "9c1496880042b63189e3996911112c710e51ba46bcaedee2407ad9c0178c849b"
+    },
+    "guides/wstg/tests/WSTG-CONF-10.md": {
+      "size": 6293,
+      "sha256": "498cc611b816382d1bfab3459edeaca3fd2415e8a71480be4dd42dc85aedf571"
+    },
+    "guides/wstg/tests/WSTG-CONF-11.md": {
+      "size": 4283,
+      "sha256": "03d3b0200a4bd4208b2402ec62813a9a7046a7b83e0b6b982caf554fbf2700d3"
+    },
+    "guides/wstg/tests/WSTG-CONF-12.md": {
+      "size": 9242,
+      "sha256": "26d64deff60abe7eb311d7bddd7e055a4950b9d3a292aaada18266d28a08152e"
+    },
+    "guides/wstg/tests/WSTG-CRYP-01.md": {
+      "size": 10677,
+      "sha256": "4a5722f532d24aeeb45b750cea64b086616c8e7f050804b7f53f06055d655276"
+    },
+    "guides/wstg/tests/WSTG-CRYP-02.md": {
+      "size": 7097,
+      "sha256": "36bac1a0d89a090026c3484dec4044f31c704aa11aafd0fad101b64fe2661090"
+    },
+    "guides/wstg/tests/WSTG-CRYP-03.md": {
+      "size": 7334,
+      "sha256": "54668161f57eac07535bb7e5504878a8e7e3d0ef7a1a5d3efb52ba0bd2cb315f"
+    },
+    "guides/wstg/tests/WSTG-CRYP-04.md": {
+      "size": 7631,
+      "sha256": "7e1a6215aa0b533b806abcadb5725c8d80ac4e4d2d5944c598df7a4156d548e1"
+    },
+    "guides/wstg/tests/WSTG-ERRH-01.md": {
+      "size": 6208,
+      "sha256": "a82f4e3b8b9e77773146f3c90bf085867a4f9c754a640e9a3a2a475006baaaf3"
+    },
+    "guides/wstg/tests/WSTG-ERRH-02.md": {
+      "size": 219,
+      "sha256": "df08e571cd020176341e0c34b41dfe924c0dba0491815bb844d2866e9d33d146"
+    },
+    "guides/wstg/tests/WSTG-IDNT-01.md": {
+      "size": 3381,
+      "sha256": "8cce44997995040edddbaa4234e8826ed5f75a384884368b19867a22be7a1c49"
+    },
+    "guides/wstg/tests/WSTG-IDNT-02.md": {
+      "size": 2490,
+      "sha256": "ff300add71d7efb2935764656976f6916e51cbd5fd3aeb5f5b5381f9213f94df"
+    },
+    "guides/wstg/tests/WSTG-IDNT-03.md": {
+      "size": 1731,
+      "sha256": "0a0162aa5919eea7bf1fe1b56c32b986b86522150210b5b02ce57d92d78702ae"
+    },
+    "guides/wstg/tests/WSTG-IDNT-04.md": {
+      "size": 12877,
+      "sha256": "8cacf2e79a6d96195270f2f05d3769429ef5087cdee88fdaab5da290afce1022"
+    },
+    "guides/wstg/tests/WSTG-IDNT-05.md": {
+      "size": 326,
+      "sha256": "2b6cf290cabd946de0189c307832be57ab23212b7955645fa1632cb0cd570234"
+    },
+    "guides/wstg/tests/WSTG-INFO-01.md": {
+      "size": 8454,
+      "sha256": "1dfc28df679faff75b9a2cd5b5e69aead2b103dd67a5e6f04b1759630923ad14"
+    },
+    "guides/wstg/tests/WSTG-INFO-02.md": {
+      "size": 7554,
+      "sha256": "9c7e8e304ecdd7e2224ce4f9b2027bd8920b02c62c43a4d45b8073382754a35a"
+    },
+    "guides/wstg/tests/WSTG-INFO-03.md": {
+      "size": 12783,
+      "sha256": "2b5849ce96d6147828b5f8f3b81c47f19841ec85f34986f5f14c09440d141759"
+    },
+    "guides/wstg/tests/WSTG-INFO-04.md": {
+      "size": 19944,
+      "sha256": "3c58983bc1ea379de27a40284d4afa35c99c795f7b74a651702c56c2c9a93e2c"
+    },
+    "guides/wstg/tests/WSTG-INFO-05.md": {
+      "size": 10944,
+      "sha256": "294911247265c2fbbacbd6cf8fcc7d0217248d4834f5506061a0be6cbeb927fc"
+    },
+    "guides/wstg/tests/WSTG-INFO-06.md": {
+      "size": 12571,
+      "sha256": "c1acbc8aa069496299f61b83a1b66450c23879f173f8643a0def26225471c04e"
+    },
+    "guides/wstg/tests/WSTG-INFO-07.md": {
+      "size": 3380,
+      "sha256": "741358fb3b4c38ee3173d2d0370ef2745d1c9497b852283af47243ed4a616a59"
+    },
+    "guides/wstg/tests/WSTG-INFO-08.md": {
+      "size": 14614,
+      "sha256": "313c5714f702a1dc5db8719d78dd527158cb9c5a9f1acdaf2fc6e4b1ea50103c"
+    },
+    "guides/wstg/tests/WSTG-INFO-09.md": {
+      "size": 226,
+      "sha256": "2a9ba501608894bf5c3e252cddad3b37cac3b0cca599ec5dfd8cc00651588036"
+    },
+    "guides/wstg/tests/WSTG-INFO-10.md": {
+      "size": 14396,
+      "sha256": "bba685b762737b8b2670fe9424a5d7c46bd95510e5887be6722ff2e9cb8ffcee"
+    },
+    "guides/wstg/tests/WSTG-INPV-01.md": {
+      "size": 14216,
+      "sha256": "e718d276c846922647fd3691abee0331f4bc36a74733fa3debc0dacbecfef111"
+    },
+    "guides/wstg/tests/WSTG-INPV-02.md": {
+      "size": 13788,
+      "sha256": "cb8e4333a088c01648c9cb8445bf9c5770a6c2ebc8c84e1d720a1ffa0551ac52"
+    },
+    "guides/wstg/tests/WSTG-INPV-03.md": {
+      "size": 243,
+      "sha256": "ce385c4256f4e1f00d7999def165b2055aa3e3107b07a015478a760256515877"
+    },
+    "guides/wstg/tests/WSTG-INPV-04.md": {
+      "size": 12245,
+      "sha256": "414479b782172077a18d868bfe0dbbb64f95fe8bdd87ed1a6f8475513fb445b5"
+    },
+    "guides/wstg/tests/WSTG-INPV-05.md": {
+      "size": 44796,
+      "sha256": "dcfab65725648ba14094e008fbe96dcb54ac0c8fb63a9c0a133f222d73a8d973"
+    },
+    "guides/wstg/tests/WSTG-INPV-06.md": {
+      "size": 18167,
+      "sha256": "9c189fee3ac816bcb0dab33f718c634b499c5d92d14f089f047cd70de966c37d"
+    },
+    "guides/wstg/tests/WSTG-INPV-07.md": {
+      "size": 9882,
+      "sha256": "05c710aa4984db4680953d7eeb7f4cdd3c3b16e42165c59f45bfb02b6579b756"
+    },
+    "guides/wstg/tests/WSTG-INPV-08.md": {
+      "size": 21096,
+      "sha256": "9eb9a459f9f60ec9b240081dd4dafc51b44963b8dfac83cda45e141df3d0e683"
+    },
+    "guides/wstg/tests/WSTG-INPV-09.md": {
+      "size": 8786,
+      "sha256": "8de5ae5d965c63b0a8aeab060f372a3976917986c28a9bdc0c1aaaef3fee7b41"
+    },
+    "guides/wstg/tests/WSTG-INPV-10.md": {
+      "size": 9996,
+      "sha256": "cde66a57027ea29b30dafc6ba436a9fc0f37419edc5ddbe028eddc9880c57180"
+    },
+    "guides/wstg/tests/WSTG-INPV-11.md": {
+      "size": 7683,
+      "sha256": "7ed5b6091bd7764b23df1f6899786fb9ba7aef12f4030f8dc055ab1e128cb55f"
+    },
+    "guides/wstg/tests/WSTG-INPV-12.md": {
+      "size": 5399,
+      "sha256": "92312ce77de3d3d57bdbac5b9a5d2a7a7b0165718cfc4fe7e2d2d389df80b53b"
+    },
+    "guides/wstg/tests/WSTG-INPV-13.md": {
+      "size": 3043,
+      "sha256": "aba6681ef5b08db1c9e2e503a86aad0a1f4c8abb63c2dfba624e0bc3a1bed6c5"
+    },
+    "guides/wstg/tests/WSTG-INPV-14.md": {
+      "size": 4618,
+      "sha256": "d2adbea06d855a4b7b0ec05e6307c9bbc2a5f03e32de1eb29098d6c97b47e39d"
+    },
+    "guides/wstg/tests/WSTG-INPV-15.md": {
+      "size": 13803,
+      "sha256": "c1d6f934ae18dea95313fe271e0f6f6b494e26ca0d8fbb7490f0b264cee9807c"
+    },
+    "guides/wstg/tests/WSTG-INPV-16.md": {
+      "size": 5540,
+      "sha256": "33eca6bdb7a49b027fd8111d4bde3e679fcfdf429287df0eca73a09ea21f366a"
+    },
+    "guides/wstg/tests/WSTG-INPV-17.md": {
+      "size": 4720,
+      "sha256": "753ef83903b3ac392a2a33e44b744ad75b405f2708dc3b624d6e1489dbdcb560"
+    },
+    "guides/wstg/tests/WSTG-INPV-18.md": {
+      "size": 9715,
+      "sha256": "a7c7ad5a316ffa6715c37d1beb32230d7378d65647792e5ad1bfbaff8e48ff0e"
+    },
+    "guides/wstg/tests/WSTG-INPV-19.md": {
+      "size": 2116,
+      "sha256": "edc69205f198de69ab3d7b5d79b0d3887d6dce89d5c1a862ce172862a240ed52"
+    },
+    "guides/wstg/tests/WSTG-SESS-01.md": {
+      "size": 17683,
+      "sha256": "6d48b5aca82b018abf752ba9af1b35bbadafca45b39e72a09c689e320b424a23"
+    },
+    "guides/wstg/tests/WSTG-SESS-02.md": {
+      "size": 11940,
+      "sha256": "9fb17346ebda7fd713da44df40e45e513c1cec581a4011908a488473bf4750f3"
+    },
+    "guides/wstg/tests/WSTG-SESS-03.md": {
+      "size": 6328,
+      "sha256": "2157d8e5f0e7e84417acaf30aef6ebd7ff50fc054b83646c3734d6806476d04d"
+    },
+    "guides/wstg/tests/WSTG-SESS-04.md": {
+      "size": 6875,
+      "sha256": "30de81c5d966e36f2950164e2bf6b06bc5fcf809d68320be8b593406165e93fb"
+    },
+    "guides/wstg/tests/WSTG-SESS-05.md": {
+      "size": 13315,
+      "sha256": "50d8441acde1165b60f78a54613077a1fb22b64ccc74cfe4c0be883030c379c1"
+    },
+    "guides/wstg/tests/WSTG-SESS-06.md": {
+      "size": 11387,
+      "sha256": "4c342cee1c2292915705967d7f16798e7ad0422f794d83c36c672600393d3e2b"
+    },
+    "guides/wstg/tests/WSTG-SESS-07.md": {
+      "size": 6211,
+      "sha256": "f314efb6a7ce56a0311988c1185a890ec2ccd2616995eb0c5a51fa4b1de3b55f"
+    },
+    "guides/wstg/tests/WSTG-SESS-08.md": {
+      "size": 3546,
+      "sha256": "c79724a86f4205ea5b1d3229a6be27ec492d6bd8ed8c170b9313a88ed2aac237"
+    },
+    "guides/wstg/tests/WSTG-SESS-09.md": {
+      "size": 5153,
+      "sha256": "9ccf85bdd40f7e16bf7c782c7d5d59cfbfb41ced1fa841ccea1acaea2ad755ff"
+    },
+    "wstg_checklist.json": {
+      "size": 20678,
+      "sha256": "2066ef0ce47e215927486509003f09ce3b4ab09e8e37ac635c01b1df5c1b8625"
+    }
+  }
+}
