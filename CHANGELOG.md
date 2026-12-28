@@ -25,3 +25,8 @@
 - Add allowlisted aggregate-only sanitized sharing separate from private transfers.
 - Patch frontend dependencies; dependency audit reports zero advisories.
 - Restore loopback Compose binding by default with an explicit environment override.
+
+- Group navigation, expose Scope and synchronize the current engagement with URLs.
+- Replace repeated dashboard tables with readiness/remediation/status summaries.
+- Add responsive navigation, a split-pane finding editor, saved views, configurable
+  columns, persistent filters, keyboard row controls and unsaved-change guards.

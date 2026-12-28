@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useUnsavedChanges } from '../context/UnsavedChangesContext';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import api from '../api/client';
 import toast from 'react-hot-toast';
@@ -18,6 +19,7 @@ function NotesPanel({ findingId }) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const markNoteClean = useUnsavedChanges(adding && !!draft.trim());
 
   const loadNotes = async () => {
     try {
@@ -33,6 +35,7 @@ function NotesPanel({ findingId }) {
     setSaving(true);
     try {
       await api.post(`/findings/${findingId}/notes`, { body: draft.trim() });
+      markNoteClean();
       setDraft('');
       setAdding(false);
       loadNotes();
@@ -103,8 +106,15 @@ function NotesPanel({ findingId }) {
   );
 }
 
-export default function FindingDetail() {
-  const { id, findingId } = useParams();
+export default function FindingDetail(props = {}) {
+  const params = useParams();
+  return <FindingDetailWorkspace key={`${props.engagementId || params.id}:${props.selectedFindingId || params.findingId}`} {...props} />;
+}
+
+function FindingDetailWorkspace({ engagementId, selectedFindingId, embedded = false, onSaved, onLoaded } = {}) {
+  const params = useParams();
+  const id = engagementId || params.id;
+  const findingId = selectedFindingId || params.findingId;
   const navigate = useNavigate();
   const location = useLocation();
   const backTo = location.state?.from || `/e/${id}/findings`;
@@ -112,6 +122,10 @@ export default function FindingDetail() {
   const [finding, setFinding] = useState(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
+  const baseline = useRef('');
+  const dirty = editing && JSON.stringify(form) !== baseline.current;
+  const markClean = useUnsavedChanges(dirty);
+  const [loadError, setLoadError] = useState('');
   const [screenshots, setScreenshots] = useState([]);
   const [cveInput, setCveInput] = useState('');
   const [cveLookupLoading, setCveLookupLoading] = useState(false);
@@ -125,18 +139,21 @@ export default function FindingDetail() {
         api.get(`/findings/${findingId}/screenshots`),
         api.get(`/engagements/${id}/assets`),
       ]);
+      if (f.data.engagement_id !== Number(id)) throw new Error('This finding does not belong to the current engagement');
       setFinding(f.data);
+      setLoadError('');
       setScreenshots(s.data);
       setAllAssets(a.data);
+      onLoaded?.();
     } catch (err) {
-      if (err.name !== 'CanceledError') toast.error(err.message);
+      if (err.name !== 'CanceledError') { setLoadError(err.message); toast.error(err.message); }
     }
   };
 
   useEffect(() => { load(); }, [findingId]);
 
   const startEdit = () => {
-    setForm({
+    const initial = {
       title: finding.title,
       description: finding.description,
       impact: finding.impact,
@@ -148,7 +165,9 @@ export default function FindingDetail() {
       status: finding.status,
       phase: finding.phase,
       asset_ids: finding.affected_assets?.map(a => a.id) ?? [],
-    });
+    };
+    baseline.current = JSON.stringify(initial);
+    setForm(initial);
     setEditing(true);
   };
 
@@ -218,7 +237,9 @@ export default function FindingDetail() {
       const payload = { ...form, cvss_score: form.cvss_score !== '' ? parseFloat(form.cvss_score) : null };
       await api.patch(`/findings/${findingId}`, payload);
       toast.success('Finding updated');
+      markClean();
       setEditing(false);
+      onSaved?.();
       load();
     } catch (err) { toast.error(err.message); }
   };
@@ -243,16 +264,17 @@ export default function FindingDetail() {
     } catch (err) { toast.error(err.message); }
   };
 
-  if (!finding) return <div className="text-text-muted">Loading...</div>;
+  if (loadError) return <div role="alert" className="text-red-400">Could not load finding: {loadError}. <button onClick={load} className="btn-secondary">Retry</button></div>;
+  if (!finding) return <div role="status" className="text-text-muted">Loading finding…</div>;
 
   return (
     <div>
-      <button onClick={() => navigate(backTo)} className="btn-ghost mb-4 flex items-center gap-2">
+      {!embedded && <button onClick={() => navigate(backTo)} className="btn-ghost mb-4 flex items-center gap-2">
         <ArrowLeft className="w-4 h-4" /> Back to {backLabel}
-      </button>
+      </button>}
 
       <div className="page-header">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <h1 className="page-title">{finding.title}</h1>
           <SeverityBadge severity={finding.severity} />
           <StatusBadge status={finding.status} />
@@ -292,6 +314,7 @@ export default function FindingDetail() {
               )}
             </div>
           )}
+          {editing && <button className="btn-secondary" onClick={() => { if (!dirty || window.confirm('Discard unsaved finding changes?')) { markClean(); setEditing(false); } }}>Cancel</button>}
           <button onClick={editing ? handleSave : startEdit} className="btn-primary flex items-center gap-2">
             {editing ? <><Save className="w-4 h-4" /> Save</> : <><Edit2 className="w-4 h-4" /> Edit</>}
           </button>
@@ -321,29 +344,29 @@ export default function FindingDetail() {
             </div>
           </div>
           <div className="card">
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="col-span-2"><label className="label">Title</label><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div className="col-span-2"><label className="label" htmlFor="finding-title">Title</label><input className="input" id="finding-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
               <div>
-                <label className="label">Severity</label>
-                <select className="input" value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
+                <label className="label" htmlFor="finding-severity">Severity</label>
+                <select className="input" id="finding-severity" value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
                   {SEVERITIES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label">Status</label>
-                <select className="input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                <label className="label" htmlFor="finding-status">Status</label>
+                <select className="input" id="finding-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
                   {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label">Phase</label>
-                <select className="input" value={form.phase} onChange={(e) => setForm({ ...form, phase: e.target.value })}>
+                <label className="label" htmlFor="finding-phase">Phase</label>
+                <select className="input" id="finding-phase" value={form.phase} onChange={(e) => setForm({ ...form, phase: e.target.value })}>
                   {PHASES.map(p => <option key={p} value={p}>{p || 'Select...'}</option>)}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><label className="label">CVSS Score</label><input type="number" step="0.1" min="0" max="10" className="input" value={form.cvss_score} onChange={(e) => setForm({ ...form, cvss_score: e.target.value })} /></div>
-                <div><label className="label">CVSS Vector</label><input className="input" value={form.cvss_vector} onChange={(e) => setForm({ ...form, cvss_vector: e.target.value })} /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label className="label" htmlFor="finding-cvss_score">CVSS Score</label><input type="number" step="0.1" min="0" max="10" className="input" id="finding-cvss_score" value={form.cvss_score} onChange={(e) => setForm({ ...form, cvss_score: e.target.value })} /></div>
+                <div><label className="label" htmlFor="finding-cvss_vector">CVSS Vector</label><input className="input" id="finding-cvss_vector" value={form.cvss_vector} onChange={(e) => setForm({ ...form, cvss_vector: e.target.value })} /></div>
               </div>
             </div>
 
@@ -372,31 +395,31 @@ export default function FindingDetail() {
             </div>
 
             <div className="mb-4">
-              <label className="label block mb-1">Description (Markdown)</label>
-              <MarkdownEditor value={form.description ?? ''} onChange={(v) => setForm(prev => ({ ...prev, description: v }))} minHeight="480px" />
+              <label className="label block mb-1" htmlFor="finding-description">Description (Markdown)</label>
+              <MarkdownEditor id="finding-description" value={form.description ?? ''} onChange={(v) => setForm(prev => ({ ...prev, description: v }))} minHeight={embedded ? '200px' : '480px'} />
             </div>
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
-                <label className="label block mb-1">Impact</label>
-                <MarkdownEditor value={form.impact ?? ''} onChange={(v) => setForm(prev => ({ ...prev, impact: v }))} minHeight="320px" />
+                <label className="label block mb-1" htmlFor="finding-impact">Impact</label>
+                <MarkdownEditor id="finding-impact" value={form.impact ?? ''} onChange={(v) => setForm(prev => ({ ...prev, impact: v }))} minHeight={embedded ? '140px' : '320px'} />
               </div>
               <div>
-                <label className="label block mb-1">Remediation</label>
-                <MarkdownEditor value={form.remediation ?? ''} onChange={(v) => setForm(prev => ({ ...prev, remediation: v }))} minHeight="320px" />
+                <label className="label block mb-1" htmlFor="finding-remediation">Remediation</label>
+                <MarkdownEditor id="finding-remediation" value={form.remediation ?? ''} onChange={(v) => setForm(prev => ({ ...prev, remediation: v }))} minHeight={embedded ? '140px' : '320px'} />
               </div>
             </div>
             <div>
-              <label className="label">References (one URL per line)</label>
-              <textarea className="textarea text-xs font-mono" rows={3} placeholder="https://nvd.nist.gov/vuln/detail/CVE-..." value={form.references ?? ''} onChange={(e) => setForm({ ...form, references: e.target.value })} />
+              <label className="label" htmlFor="finding-references">References (one URL per line)</label>
+              <textarea className="textarea text-xs font-mono" rows={3} placeholder="https://nvd.nist.gov/vuln/detail/CVE-..." id="finding-references" value={form.references ?? ''} onChange={(e) => setForm({ ...form, references: e.target.value })} />
             </div>
           </div>
-          <button onClick={() => setEditing(false)} className="btn-secondary">Cancel</button>
+          <button onClick={() => { if (!dirty || window.confirm('Discard unsaved finding changes?')) { markClean(); setEditing(false); } }} className="btn-secondary">Cancel</button>
         </div>
       ) : (
         <div className="space-y-6">
           {/* Meta */}
           <div className="card">
-            <div className="grid grid-cols-4 gap-4 text-sm">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
               <div><span className="text-text-muted">CVSS:</span> <span className="text-text-primary font-medium">{finding.cvss_score ?? '—'}</span></div>
               <div><span className="text-text-muted">Vector:</span> <span className="text-text-secondary font-mono text-xs">{finding.cvss_vector || '—'}</span></div>
               <div><span className="text-text-muted">Phase:</span> <span className="text-text-secondary">{finding.phase || '—'}</span></div>
@@ -423,7 +446,7 @@ export default function FindingDetail() {
             <h3 className="text-sm font-medium mb-3">Description</h3>
             <MarkdownViewer content={finding.description} />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="card">
               <h3 className="text-sm font-medium mb-3">Impact</h3>
               <MarkdownViewer content={finding.impact} />

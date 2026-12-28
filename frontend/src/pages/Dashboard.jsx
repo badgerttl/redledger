@@ -2,8 +2,6 @@ import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEngagement } from '../context/EngagementContext';
 import StatusBadge from '../components/StatusBadge';
-import SeverityBadge from '../components/SeverityBadge';
-import TagBadge from '../components/TagBadge';
 import api from '../api/client';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -49,15 +47,12 @@ export default function Dashboard() {
   const [scope, setScope] = useState(null);
   const [assets, setAssets] = useState([]);
   const [findings, setFindings] = useState([]);
-  const [credentials, setCredentials] = useState([]);
   const [activity, setActivity] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [dataEngagementId, setDataEngagementId] = useState(null);
+  const [dataError, setDataError] = useState('');
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [engagementSearchQuery, setEngagementSearchQuery] = useState('');
-  const [assetSort, setAssetSort] = useState({ key: 'name', dir: 'asc' });
-  const [findingSort, setFindingSort] = useState({ key: 'created_at', dir: 'desc' });
-  const [credentialSort, setCredentialSort] = useState({ key: 'username', dir: 'asc' });
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
@@ -66,32 +61,27 @@ export default function Dashboard() {
     }
   }, [searchParams, setSearchParams]);
 
-  useEffect(() => {
-    if (id) {
-      selectEngagement(parseInt(id));
-    }
-  }, [id, selectEngagement]);
 
   useEffect(() => {
-    if (!current) return;
+    if (!current || (id && current.id !== Number(id))) return;
     const controller = new AbortController();
     const sig = { signal: controller.signal };
     setLoading(true);
+    setDataError('');
     Promise.all([
       api.get(`/engagements/${current.id}/scope`, sig),
       api.get(`/engagements/${current.id}/assets`, sig),
       api.get(`/engagements/${current.id}/findings`, sig),
-      api.get(`/engagements/${current.id}/credentials`, sig),
       api.get(`/engagements/${current.id}/activity-log?limit=10`, sig),
-    ]).then(([s, a, f, c, act]) => {
+    ]).then(([s, a, f, act]) => {
       setScope(s.data);
       setAssets(a.data);
       setFindings(f.data);
-      setCredentials(c.data);
       setActivity(act.data.items ?? []);
+      setDataEngagementId(current.id);
     }).catch((err) => {
-      if (err.name !== 'CanceledError') toast.error(err.message);
-    }).finally(() => setLoading(false));
+      if (err.name !== 'CanceledError') { setDataError(err.message); toast.error(err.message); }
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [current]);
 
@@ -135,120 +125,6 @@ export default function Dashboard() {
       refresh();
       navigate('/');
     } catch (err) { toast.error(err.message); }
-  };
-
-  const q = searchQuery.trim().toLowerCase();
-
-  const filteredAssets = useMemo(() => {
-    const list = q ? assets.filter((a) =>
-      (a.name || '').toLowerCase().includes(q) ||
-      (a.target || '').toLowerCase().includes(q) ||
-      (a.os || '').toLowerCase().includes(q)
-    ) : assets;
-    const mul = assetSort.dir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      let cmp = 0;
-      switch (assetSort.key) {
-        case 'type':
-          cmp = (ASSET_TYPE_ORDER[a.asset_type] ?? 99) - (ASSET_TYPE_ORDER[b.asset_type] ?? 99); break;
-        case 'target':
-          cmp = (a.target || '').localeCompare(b.target || '', undefined, { numeric: true, sensitivity: 'base' }); break;
-        case 'os':
-          cmp = (a.os || '').localeCompare(b.os || '', undefined, { sensitivity: 'base' }); break;
-        case 'tags':
-          cmp = tagsSortKey(a).localeCompare(tagsSortKey(b), undefined, { sensitivity: 'base' }); break;
-        default:
-          cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }); break;
-      }
-      if (cmp !== 0) return cmp * mul;
-      return a.id - b.id;
-    });
-  }, [assets, q, assetSort]);
-
-  const filteredFindings = useMemo(() => {
-    const list = q ? findings.filter((f) =>
-      (f.title || '').toLowerCase().includes(q) ||
-      (f.severity || '').toLowerCase().includes(q) ||
-      (f.status || '').toLowerCase().includes(q) ||
-      f.affected_assets?.some((a) => (a.name || '').toLowerCase().includes(q))
-    ) : findings;
-    const mul = findingSort.dir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      let cmp = 0;
-      switch (findingSort.key) {
-        case 'title':
-          cmp = (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }); break;
-        case 'severity':
-          cmp = (SEV_ORDER[a.severity] ?? 5) - (SEV_ORDER[b.severity] ?? 5); break;
-        case 'cvss_score':
-          cmp = (a.cvss_score ?? -1) - (b.cvss_score ?? -1); break;
-        case 'status':
-          cmp = (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9); break;
-        case 'phase':
-          cmp = (a.phase || '').localeCompare(b.phase || '', undefined, { sensitivity: 'base' }); break;
-        case 'assets':
-          cmp = firstLinkedAssetName(a, 'affected_assets').localeCompare(firstLinkedAssetName(b, 'affected_assets'), undefined, { sensitivity: 'base' }); break;
-        default:
-          cmp = (a.created_at || '').localeCompare(b.created_at || ''); break;
-      }
-      if (cmp !== 0) return cmp * mul;
-      return a.id - b.id;
-    });
-  }, [findings, q, findingSort]);
-
-  const filteredCredentials = useMemo(() => {
-    const list = q ? credentials.filter((c) =>
-      (c.username || '').toLowerCase().includes(q) ||
-      (c.source || '').toLowerCase().includes(q) ||
-      (c.access_level || '').toLowerCase().includes(q) ||
-      (c.secret_type || '').toLowerCase().includes(q) ||
-      c.assets?.some((a) =>
-        (a.name || '').toLowerCase().includes(q) ||
-        (a.target || '').toLowerCase().includes(q)
-      )
-    ) : credentials;
-    const mul = credentialSort.dir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      let cmp = 0;
-      switch (credentialSort.key) {
-        case 'type':
-          cmp = (a.secret_type || '').localeCompare(b.secret_type || '', undefined, { sensitivity: 'base' }); break;
-        case 'access':
-          cmp = (a.access_level || '').localeCompare(b.access_level || '', undefined, { sensitivity: 'base' }); break;
-        case 'source':
-          cmp = (a.source || '').localeCompare(b.source || '', undefined, { sensitivity: 'base' }); break;
-        case 'assets':
-          cmp = firstLinkedAssetName(a).localeCompare(firstLinkedAssetName(b), undefined, { sensitivity: 'base' }); break;
-        default:
-          cmp = (a.username || '').localeCompare(b.username || '', undefined, { sensitivity: 'base' }); break;
-      }
-      if (cmp !== 0) return cmp * mul;
-      return a.id - b.id;
-    });
-  }, [credentials, q, credentialSort]);
-
-  const toggleAssetSort = (key) => {
-    setAssetSort((currentSort) => (
-      currentSort.key === key
-        ? { key, dir: currentSort.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: 'asc' }
-    ));
-  };
-
-  const toggleFindingSort = (key) => {
-    setFindingSort((currentSort) => (
-      currentSort.key === key
-        ? { key, dir: currentSort.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: 'asc' }
-    ));
-  };
-
-  const toggleCredentialSort = (key) => {
-    setCredentialSort((currentSort) => (
-      currentSort.key === key
-        ? { key, dir: currentSort.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: 'asc' }
-    ));
   };
 
   const filteredEngagements = useMemo(() => {
@@ -295,14 +171,14 @@ export default function Dashboard() {
         {showCreate && (
           <div className="card mb-6">
             <h2 className="text-base font-medium mb-4">Create Engagement</h2>
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div><label className="label">Name *</label><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
               <div><label className="label">Client Name</label><input className="input" value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })} /></div>
               <div><label className="label">Start Date</label><input type="date" className="input" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
               <div><label className="label">End Date</label><input type="date" className="input" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} /></div>
             </div>
             <div className="mb-4"><label className="label">Description</label><textarea className="textarea" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="label flex items-center gap-2 mb-1"><Target className="w-3.5 h-3.5 text-text-muted" /> In scope</label>
                 <textarea className="textarea min-h-[120px]" placeholder="Targets, ranges, domains in scope…" value={createScopeForm.in_scope} onChange={(e) => setCreateScopeForm({ ...createScopeForm, in_scope: e.target.value })} />
@@ -365,7 +241,10 @@ export default function Dashboard() {
     );
   }
 
-  if (!current) return <div className="text-text-muted">Loading...</div>;
+  if (!current || current.id !== Number(id)) return <div role="status" className="text-text-muted">Loading engagement…</div>;
+
+  if (dataError) return <div role="alert">Could not load engagement status: {dataError}. <button className="btn-secondary" onClick={refresh}>Retry</button></div>;
+  if (dataEngagementId !== current.id) return <p role="status">Loading engagement status…</p>;
 
   // ── Engagement dashboard ───────────────────────────────────────────────────
   return (
@@ -386,7 +265,7 @@ export default function Dashboard() {
       {editing && (
         <div className="card mb-6">
           <h2 className="text-base font-medium mb-4">Edit Engagement</h2>
-          <div className="grid grid-cols-2 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div><label className="label">Name</label><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div><label className="label">Client Name</label><input className="input" value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })} /></div>
             <div><label className="label">Client Contact</label><input className="input" value={form.client_contact} onChange={(e) => setForm({ ...form, client_contact: e.target.value })} /></div>
@@ -404,7 +283,7 @@ export default function Dashboard() {
           <div className="mb-4"><label className="label">Rules of Engagement</label><textarea className="textarea min-h-[120px]" value={form.rules_of_engagement || ''} onChange={(e) => setForm({ ...form, rules_of_engagement: e.target.value })} /></div>
           <div className="border-t border-border pt-4 mb-4">
             <p className="text-sm font-medium text-text-primary mb-3">Scope</p>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="label">In Scope</label>
                 <textarea className="textarea min-h-[120px]" placeholder="Targets, ranges, domains in scope…" value={scopeForm.in_scope} onChange={(e) => setScopeForm({ ...scopeForm, in_scope: e.target.value })} />
@@ -422,8 +301,37 @@ export default function Dashboard() {
         </div>
       )}
 
+      {loading && <p role="status" className="mb-4 text-sm text-text-muted">Refreshing engagement status…</p>}
+      {/* Severity summary */}
+      {findings.length > 0 && <SeverityWidget findings={findings} />}
+
+      <div className="grid gap-4 md:grid-cols-3 mb-6">
+        <div className="card">
+          <h2 className="font-medium mb-2">Report readiness</h2>
+          <p className="text-2xl font-semibold">{[!!scope?.in_scope?.trim(), !!current.client_name, !!current.start_date && !!current.end_date, findings.every(f => f.description?.trim() && f.impact?.trim() && f.remediation?.trim())].filter(Boolean).length} / 4</p>
+          <p className="text-xs text-text-muted mt-2">Scope, client, dates, and complete finding narratives. Empty reports are supported.</p>
+          <button className="btn-ghost text-sm mt-3" onClick={() => navigate(`/e/${current.id}/report`)}>Open report workspace →</button>
+        </div>
+        <div className="card">
+          <h2 className="font-medium mb-2">Remediation progress</h2>
+          <p className="text-2xl font-semibold">{findings.filter(f => f.status === 'remediated').length} / {findings.length}</p>
+          <progress aria-label="Remediated findings" className="w-full h-2 mt-3" value={findings.filter(f => f.status === 'remediated').length} max={findings.length || 1} />
+          <p className="text-xs text-text-muted mt-2">{findings.filter(f => ['Critical', 'High'].includes(f.severity) && f.status !== 'remediated').length} high-priority findings remain open.</p>
+        </div>
+        <div className="card">
+          <h2 className="font-medium mb-2">Finding status</h2>
+          <div className="space-y-2">{['draft', 'confirmed', 'reported', 'remediated'].map(status => <button key={status} className="flex justify-between w-full text-sm hover:text-accent" onClick={() => navigate(`/e/${current.id}/findings?status=${status}`)}><span className="capitalize">{status}</span><span>{findings.filter(f => f.status === status).length}</span></button>)}</div>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 mb-6">
+        <button className="btn-secondary" onClick={() => navigate(`/e/${current.id}/scope`)}>Review scope</button>
+        <button className="btn-secondary" onClick={() => navigate(`/e/${current.id}/assets`)}>Assets ({assets.length})</button>
+        <button className="btn-secondary" onClick={() => navigate(`/e/${current.id}/findings`)}>Findings ({findings.length})</button>
+        <button className="btn-secondary" onClick={() => navigate(`/e/${current.id}/credentials`)}>Credentials</button>
+      </div>
+
       {/* Info panels */}
-      <div className="grid grid-cols-2 gap-4 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
         <div className="card">
           <h3 className="text-sm font-medium text-text-primary mb-3 flex items-center gap-2"><User className="w-4 h-4" /> Client Info</h3>
           <div className="space-y-2 text-sm text-text-secondary">
@@ -440,183 +348,29 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
         <div className="card">
           <h3 className="text-sm font-medium text-text-primary mb-3 flex items-center gap-2"><Target className="w-4 h-4" /> In Scope</h3>
           {scope?.in_scope?.trim()
-            ? <p className="text-sm text-text-secondary whitespace-pre-wrap">{scope.in_scope}</p>
+            ? <p className="text-sm text-text-secondary whitespace-pre-wrap line-clamp-4">{scope.in_scope}</p>
             : <p className="text-sm text-text-muted italic">Not defined</p>}
         </div>
         <div className="card">
           <h3 className="text-sm font-medium text-text-primary mb-3 flex items-center gap-2"><Target className="w-4 h-4" /> Out of Scope</h3>
           {scope?.out_scope?.trim()
-            ? <p className="text-sm text-text-secondary whitespace-pre-wrap">{scope.out_scope}</p>
+            ? <p className="text-sm text-text-secondary whitespace-pre-wrap line-clamp-4">{scope.out_scope}</p>
             : <p className="text-sm text-text-muted italic">Not defined</p>}
         </div>
       </div>
 
-      {/* Severity summary */}
-      {findings.length > 0 && <SeverityWidget findings={findings} />}
-
-      {/* Search */}
-      <div className="mb-5">
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
-          <input
-            type="search"
-            className="input pl-9 text-sm"
-            placeholder="Search assets, findings, credentials…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            autoComplete="off"
-          />
-        </div>
-      </div>
-
-      {/* ── Assets ────────────────────────────────────────────────────────────── */}
-      <SectionHeader
-        title="Assets"
-        icon={<Server className="w-4 h-4" />}
-        count={assets.length}
-        filteredCount={q ? filteredAssets.length : null}
-      />
-      <div className="card p-0 overflow-hidden mb-6">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border">
-              <SortableTh label="Name" sortKey="name" currentSort={assetSort} onSort={toggleAssetSort} />
-              <SortableTh label="Type" sortKey="type" currentSort={assetSort} onSort={toggleAssetSort} />
-              <SortableTh label="Target" sortKey="target" currentSort={assetSort} onSort={toggleAssetSort} />
-              <SortableTh label="OS" sortKey="os" currentSort={assetSort} onSort={toggleAssetSort} />
-              <SortableTh label="Tags" sortKey="tags" currentSort={assetSort} onSort={toggleAssetSort} />
-            </tr>
-          </thead>
-          <tbody>
-            {filteredAssets.map((a) => (
-              <tr key={a.id} className="table-row cursor-pointer" onClick={() => navigate(`/e/${id}/assets/${a.id}`, { state: { from: `/e/${id}`, fromLabel: 'Dashboard' } })}>
-                <td className="px-4 py-2.5 text-sm font-medium text-text-primary flex items-center gap-2">
-                  <AssetIcon type={a.asset_type} className="w-3.5 h-3.5 text-text-muted shrink-0" />
-                  {a.name}
-                </td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">{assetTypeLabel(a.asset_type)}</td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary font-mono">{a.target || '—'}</td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">{a.os || '—'}</td>
-                <td className="px-4 py-2.5"><div className="flex gap-1 flex-wrap">{a.tags?.map((t) => <TagBadge key={t.id} tag={t} />)}</div></td>
-              </tr>
-            ))}
-            {assets.length === 0 && !loading && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-sm text-text-muted">No assets yet</td></tr>
-            )}
-            {assets.length > 0 && filteredAssets.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-sm text-text-muted">No assets match "{searchQuery}"</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* ── Findings ──────────────────────────────────────────────────────────── */}
-      <SectionHeader
-        title="Findings"
-        icon={<FileSearch className="w-4 h-4" />}
-        count={findings.length}
-        filteredCount={q ? filteredFindings.length : null}
-      />
-      <div className="card p-0 overflow-hidden mb-6">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border">
-              <SortableTh label="Title" sortKey="title" currentSort={findingSort} onSort={toggleFindingSort} />
-              <SortableTh label="Severity" sortKey="severity" currentSort={findingSort} onSort={toggleFindingSort} />
-              <SortableTh label="CVSS" sortKey="cvss_score" currentSort={findingSort} onSort={toggleFindingSort} />
-              <SortableTh label="Status" sortKey="status" currentSort={findingSort} onSort={toggleFindingSort} />
-              <SortableTh label="Phase" sortKey="phase" currentSort={findingSort} onSort={toggleFindingSort} />
-              <SortableTh label="Assets" sortKey="assets" currentSort={findingSort} onSort={toggleFindingSort} />
-            </tr>
-          </thead>
-          <tbody>
-            {filteredFindings.map((f) => (
-              <tr key={f.id} className="table-row cursor-pointer" onClick={() => navigate(`/e/${id}/findings/${f.id}`, { state: { from: `/e/${id}`, fromLabel: 'Dashboard' } })}>
-                <td className="px-4 py-2.5 text-sm font-medium text-text-primary">{f.title}</td>
-                <td className="px-4 py-2.5"><SeverityBadge severity={f.severity} /></td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">{f.cvss_score ?? '—'}</td>
-                <td className="px-4 py-2.5"><StatusBadge status={f.status} /></td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">{f.phase || '—'}</td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">
-                  {f.affected_assets?.length
-                    ? <div className="flex flex-col gap-0.5">{f.affected_assets.map((a) => <span key={a.id} className="block">{a.name}{a.target ? <span className="text-text-muted font-mono text-xs"> ({a.target})</span> : ''}</span>)}</div>
-                    : '—'}
-                </td>
-              </tr>
-            ))}
-            {findings.length === 0 && !loading && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-sm text-text-muted">No findings yet</td></tr>
-            )}
-            {findings.length > 0 && filteredFindings.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-sm text-text-muted">No findings match "{searchQuery}"</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* ── Credentials ───────────────────────────────────────────────────────── */}
-      <SectionHeader
-        title="Credentials"
-        icon={<KeyRound className="w-4 h-4" />}
-        count={credentials.length}
-        filteredCount={q ? filteredCredentials.length : null}
-      />
-      <div className="card p-0 overflow-hidden mb-6">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border">
-              <SortableTh label="Username" sortKey="username" currentSort={credentialSort} onSort={toggleCredentialSort} />
-              <SortableTh label="Type" sortKey="type" currentSort={credentialSort} onSort={toggleCredentialSort} />
-              <SortableTh label="Access Level" sortKey="access" currentSort={credentialSort} onSort={toggleCredentialSort} />
-              <SortableTh label="Source" sortKey="source" currentSort={credentialSort} onSort={toggleCredentialSort} />
-              <SortableTh label="Assets" sortKey="assets" currentSort={credentialSort} onSort={toggleCredentialSort} />
-            </tr>
-          </thead>
-          <tbody>
-            {filteredCredentials.map((c) => (
-              <tr key={c.id} className="table-row cursor-pointer" onClick={() => navigate(`/e/${id}/credentials/${c.id}`, { state: { from: `/e/${id}`, fromLabel: 'Dashboard' } })}>
-                <td className="px-4 py-2.5 text-sm font-mono text-text-primary">{c.username || '—'}</td>
-                <td className="px-4 py-2.5 text-sm">
-                  <span className="px-2 py-0.5 rounded text-xs bg-accent/10 text-accent">{c.secret_type}</span>
-                </td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">{c.access_level || '—'}</td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">{c.source || '—'}</td>
-                <td className="px-4 py-2.5 text-sm text-text-secondary">
-                  {c.assets?.length
-                    ? (
-                      <div className="flex flex-col gap-0.5">
-                        {c.assets.map((a) => (
-                          <span key={a.id} className="block">
-                            {a.name}{a.target ? <span className="text-text-muted font-mono text-xs"> ({a.target})</span> : ''}
-                          </span>
-                        ))}
-                      </div>
-                    )
-                    : '—'}
-                </td>
-              </tr>
-            ))}
-            {credentials.length === 0 && !loading && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-sm text-text-muted">No credentials yet</td></tr>
-            )}
-            {credentials.length > 0 && filteredCredentials.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-sm text-text-muted">No credentials match "{searchQuery}"</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
       {/* ── Recent Activity ────────────────────────────────────────────────────── */}
-      {activity.length > 0 && (
+      {(
         <div className="card mb-6">
           <h3 className="text-sm font-medium text-text-primary mb-3 flex items-center gap-2">
             <Clock className="w-4 h-4" /> Recent Activity
           </h3>
           <div className="space-y-2">
+            {activity.length === 0 && <p className="text-sm text-text-muted">No recent activity. Updates will appear here.</p>}
             {activity.map((a) => (
               <div key={a.id} className="flex items-start gap-3 text-sm">
                 <span className="text-xs text-text-muted whitespace-nowrap mt-0.5">{new Date(a.timestamp).toLocaleString()}</span>
@@ -774,41 +528,5 @@ function SeverityWidget({ findings }) {
         )}
       </div>
     </div>
-  );
-}
-
-function SectionHeader({ title, icon, count, filteredCount }) {
-  return (
-    <div className="flex items-center mb-2">
-      <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-        <span className="text-text-muted">{icon}</span>
-        {title}
-        {count != null && (
-          <span className="text-xs font-normal text-text-muted">
-            {filteredCount != null ? `${filteredCount} of ${count}` : count}
-          </span>
-        )}
-      </h2>
-    </div>
-  );
-}
-
-function SortableTh({ label, sortKey, currentSort, onSort }) {
-  const active = currentSort.key === sortKey;
-  return (
-    <th className="text-left px-4 py-2.5 text-xs font-medium text-text-muted uppercase tracking-wider">
-      <button
-        type="button"
-        onClick={() => onSort(sortKey)}
-        className="inline-flex items-center gap-1 hover:text-text-primary transition-colors"
-      >
-        {label}
-        {active && (
-          currentSort.dir === 'asc'
-            ? <ChevronUp className="w-3.5 h-3.5" />
-            : <ChevronDown className="w-3.5 h-3.5" />
-        )}
-      </button>
-    </th>
   );
 }

@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import api from '../api/client';
+import { useUnsavedRegistry } from '../context/UnsavedChangesContext';
+
+const AuthContext = createContext(null);
+export const useAuth = () => useContext(AuthContext);
 
 export default function AuthGate({ children }) {
+  const unsaved = useUnsavedRegistry();
   const [session, setSession] = useState(null);
   const [methods, setMethods] = useState(null);
   const [error, setError] = useState('');
@@ -26,15 +31,17 @@ export default function AuthGate({ children }) {
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   };
-  if (session) return <>
-    <div className="fixed right-3 top-2 z-50 flex items-center gap-2 rounded-lg bg-surface px-2 text-xs">
-      <span>{session.username}</span>
+  if (session) return <AuthContext.Provider value={session}>
+    <div className="fixed right-3 top-2 z-50 flex items-center gap-2 rounded-lg bg-card border border-border px-2 text-xs">
+      <span className="hidden sm:inline max-w-32 truncate">{session.username}</span>
       <button className="btn-ghost" onClick={async () => {
+        if (unsaved?.hasDirty() && !window.confirm('Discard unsaved changes and sign out?')) return;
+        unsaved?.discardAll();
         try { await api.post('/auth/logout'); window.location.reload(); } catch (err) { setError(err.message); }
       }}>Sign out</button>
     </div>
     {children}
-  </>;
+  </AuthContext.Provider>;
   return <main className="min-h-screen flex items-center justify-center p-4">
     <form onSubmit={login} className="card w-full max-w-md space-y-4">
       <h1 className="text-2xl font-semibold">Sign in to RedLedger</h1>
