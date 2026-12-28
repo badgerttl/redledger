@@ -48,6 +48,9 @@ export default function Assistant() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyReload, setHistoryReload] = useState(0);
   const [modelsLoading, setModelsLoading] = useState(true);
   const scrollContainerRef = useRef(null);
   const chatAbortRef = useRef(null);
@@ -84,10 +87,14 @@ export default function Assistant() {
     }
     stickToBottomRef.current = true;
     setMessages([]);
+    let cancelled = false;
+    setHistoryError(''); setHistoryLoading(true);
     api.get(`/chat/engagement/${engagementId}`)
-      .then(({ data }) => setMessages(data))
-      .catch(() => {});
-  }, [engagementId]);
+      .then(({ data }) => { if (!cancelled) setMessages(data); })
+      .catch(() => { if (!cancelled) setHistoryError('Chat history could not be loaded. Retry before sending.'); })
+      .finally(() => { if (!cancelled) setHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [engagementId, historyReload]);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -193,10 +200,12 @@ export default function Assistant() {
     if (!engagementId) return;
     chatAbortRef.current?.abort();
     stickToBottomRef.current = true;
-    setMessages([]);
     setLoading(false);
-    try { await api.delete(`/chat/engagement/${engagementId}`); } catch { /* ignore */ }
-    toast.success('Chat cleared');
+    try {
+      await api.delete(`/chat/engagement/${engagementId}`);
+      setMessages([]);
+      toast.success('Chat cleared');
+    } catch { toast.error('Chat could not be cleared. Your history is still available.'); }
   };
 
   const stopGeneration = useCallback(() => {
@@ -205,7 +214,7 @@ export default function Assistant() {
 
   const send = async () => {
     const text = input.trim();
-    if (!text || !model || loading || !engagementId) return;
+    if (!text || !model || historyLoading || historyError || loading || !engagementId) return;
 
     stickToBottomRef.current = true;
 
@@ -326,7 +335,7 @@ export default function Assistant() {
           { role: 'user', content: text },
           { role: 'assistant', content: assistantContent },
         ]);
-      } catch { /* non-critical — chat still visible in UI */ }
+      } catch { toast.error('This reply could not be saved. Copy it before leaving or reloading.'); }
     }
   };
 
@@ -464,6 +473,8 @@ export default function Assistant() {
         </div>
       </div>
 
+      {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
+      {historyError && <div role="alert" className="card text-sm mb-3">{historyError}<button className="btn-secondary ml-3" onClick={() => setHistoryReload(value => value + 1)}>Retry history</button></div>}
       <div className="card flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollContainerRef}
@@ -512,7 +523,7 @@ export default function Assistant() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
-            disabled={loading || !model}
+            disabled={historyLoading || !!historyError || loading || !model}
           />
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <ContextUsageDonut
@@ -528,7 +539,7 @@ export default function Assistant() {
                   Stop
                 </button>
               )}
-              <button type="button" onClick={send} className="btn-primary flex items-center gap-2" disabled={loading || !model || !input.trim()}>
+              <button type="button" onClick={send} className="btn-primary flex items-center gap-2" disabled={historyLoading || !!historyError || loading || !model || !input.trim()}>
                 <Send className="h-4 w-4" />
                 {loading ? 'Thinking…' : 'Send'}
               </button>

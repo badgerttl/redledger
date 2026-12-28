@@ -81,6 +81,9 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyReload, setHistoryReload] = useState(0);
   const [shareAssetContext, setShareAssetContext] = useState(false);
 
   const scrollRef = useRef(null);
@@ -107,10 +110,14 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
     stickRef.current = true;
     setMessages([]);
     setShareAssetContext(false);
+    let cancelled = false;
+    setHistoryError(''); setHistoryLoading(true);
     api.get(`/chat/asset/${assetId}`)
-      .then(({ data }) => setMessages(data))
-      .catch(() => {});
-  }, [assetId]);
+      .then(({ data }) => { if (!cancelled) setMessages(data); })
+      .catch(() => { if (!cancelled) setHistoryError('Chat history could not be loaded. Retry before sending.'); })
+      .finally(() => { if (!cancelled) setHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [assetId, historyReload]);
 
   // ── Load models ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -199,16 +206,18 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
   const clearChat = async () => {
     abortRef.current?.abort();
     stickRef.current = true;
-    setMessages([]);
     setLoading(false);
-    try { await api.delete(`/chat/asset/${assetId}`); } catch { /* ignore */ }
-    toast.success('Chat cleared');
+    try {
+      await api.delete(`/chat/asset/${assetId}`);
+      setMessages([]);
+      toast.success('Chat cleared');
+    } catch { toast.error('Chat could not be cleared. Your history is still available.'); }
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
   const send = async () => {
     const text = input.trim();
-    if (!text || !model || loading) return;
+    if (!text || !model || historyLoading || historyError || loading) return;
 
     stickRef.current = true;
 
@@ -312,7 +321,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
           { role: 'user', content: text },
           { role: 'assistant', content: assistantContent },
         ]);
-      } catch { /* non-critical — chat still visible in UI */ }
+      } catch { toast.error('This reply could not be saved. Copy it before leaving or reloading.'); }
     }
   };
 
@@ -330,6 +339,8 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
 
   return (
     <div className="mb-8">
+      {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
+      {historyError && <div role="alert" className="card text-sm mb-3">{historyError}<button className="btn-secondary ml-3" onClick={() => setHistoryReload(value => value + 1)}>Retry history</button></div>}
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-base font-medium flex items-center gap-2">
@@ -413,7 +424,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
-            disabled={loading || !model}
+            disabled={historyLoading || !!historyError || loading || !model}
           />
           <div className="mt-2 flex justify-end gap-2">
             {loading && (
@@ -429,7 +440,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
               type="button"
               onClick={send}
               className="btn-primary flex items-center gap-2 text-sm"
-              disabled={loading || !model || !input.trim()}
+              disabled={historyLoading || !!historyError || loading || !model || !input.trim()}
             >
               <Send className="w-3.5 h-3.5" />
               {loading ? 'Thinking…' : 'Send'}
