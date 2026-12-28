@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, selectinload, contains_eager
 
 from backend.database import get_db
-from backend.models import Asset, Engagement, Tag, ChatMessage, ToolOutput, credential_asset
+from backend.models import Asset, Engagement, Tag, ChatMessage, ChatThread, ToolOutput, credential_asset
 
 VALID_ASSET_TYPES = {"host", "web_page", "api_endpoint", "domain", "network", "database", "git_repo", "mobile_app", "cloud_resource"}
 
@@ -143,6 +143,9 @@ def delete_asset(asset_id: int, db: Session = Depends(get_db)):
         pending.extend(node.children)
     db.query(ChatMessage).filter(
         ChatMessage.context_type == "asset", ChatMessage.context_id.in_(deleted_ids),
+    ).delete(synchronize_session=False)
+    db.query(ChatThread).filter(
+        ChatThread.context_type == "asset", ChatThread.context_id.in_(deleted_ids),
     ).delete(synchronize_session=False)
     db.execute(credential_asset.delete().where(credential_asset.c.asset_id.in_(deleted_ids)))
     db.query(ToolOutput).filter(ToolOutput.asset_id.in_(deleted_ids)).update(

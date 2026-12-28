@@ -29,6 +29,9 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
                         Setting(key="synthetic-retention", value="Synthetic setting")])
             db.commit()
             eid, fid = eng.id, finding.id
+        thread_root = f'/api/chat/engagement/{eid}/threads'
+        thread_id = client.post(thread_root, json={'title': 'Synthetic retained conversation'}).json()['id']
+        assert client.post(thread_root+f'/{thread_id}/messages', json=[{'role':'user','content':'Synthetic thread recovery message'}]).status_code == 201
         image = io.BytesIO()
         Image.new('RGB', (16, 16), 'white').save(image, format='PNG')
         evidence = client.post(f'/api/findings/{fid}/screenshots', files={'file': ('synthetic-recovery.png', image.getvalue(), 'image/png')}).json()['id']
@@ -76,7 +79,11 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
         "finding = client.get('/api/findings/" + str(fid) + "').json(); "
         "assert finding['verification_evidence_ids'] == [" + str(derivative) + "]; "
         "assert client.get('/api/screenshots/" + str(evidence) + "/file').status_code == 200; "
-        "assert client.get('/api/screenshots/" + str(derivative) + "/file').status_code == 200"]
+        "assert client.get('/api/screenshots/" + str(derivative) + "/file').status_code == 200; "
+        "threads = client.get('/api/chat/engagement/" + str(eid) + "/threads').json(); "
+        "assert any(t['title'] == 'Synthetic retained conversation' for t in threads); "
+        "messages = client.get('/api/chat/engagement/" + str(eid) + "/threads/" + thread_id + "/messages').json(); "
+        "assert messages[0]['content'] == 'Synthetic thread recovery message'"]
     smoke = subprocess.run(smoke_command,
         env={**os.environ, "DATA_DIR": str(destination)}, capture_output=True, text=True)
     assert smoke.returncode == 0, smoke.stderr

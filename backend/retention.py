@@ -48,6 +48,10 @@ def quarantine_orphan_references(engine):
                     f'context_type = :context AND NOT EXISTS (SELECT 1 FROM {target} WHERE {target}.id = chat_messages.context_id)',
                     ['id'], parameters={'context': context},
                     reason=f'Referenced {context} is missing; original chat ownership cannot be inferred')
+            process('chat_threads',
+                    f'context_type = :context AND NOT EXISTS (SELECT 1 FROM {target} WHERE {target}.id = chat_threads.context_id)',
+                    ['id'], parameters={'context': context},
+                    reason=f'Referenced {context} is missing; original conversation ownership cannot be inferred')
 
         for table, keys in (
             ('credential_asset', ['credential_id', 'asset_id']),

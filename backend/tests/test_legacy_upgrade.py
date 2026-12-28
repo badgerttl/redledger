@@ -60,6 +60,10 @@ for attempt in range(2):
         assert client.get('/api/engagements/101/notes').json()[0]['body'] == 'Synthetic engagement note'
         assert client.get('/api/findings/301/notes').json()[0]['body'] == 'Synthetic finding note'
         assert client.get('/api/chat/engagement/101').json()[0]['content'] == 'Synthetic retained chat'
+        threads = client.get('/api/chat/engagement/101/threads').json()
+        assert len(threads) == 1 and threads[0]['is_legacy']
+        assert threads[0]['title'] == 'Previous conversation'
+        assert client.get('/api/chat/engagement/101/threads/' + threads[0]['id'] + '/messages').json()[0]['id'] == 601
         credential = client.get('/api/credentials/401')
         assert 'SYNTHETIC_LEGACY_SECRET' not in credential.text
         assert client.post('/api/credentials/401/reveal').json()['secret'] == 'SYNTHETIC_LEGACY_SECRET'
