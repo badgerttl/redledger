@@ -190,8 +190,7 @@ async def _call_llm_full(base_url: str, auth_headers: dict, model: str,
             headers={"Content-Type": "application/json", "Accept": "text/event-stream", **auth_headers},
         ) as resp:
             if resp.status_code >= 400:
-                err = (await resp.aread()).decode(errors="replace")[:800]
-                raise RuntimeError(f"LLM {resp.status_code}: {err}")
+                raise RuntimeError(f"AI provider returned HTTP {resp.status_code}")
             async for raw in resp.aiter_bytes():
                 carry += raw.decode(errors="replace")
                 while "\n" in carry:

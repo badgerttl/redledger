@@ -18,6 +18,8 @@ META_TIMEOUT = httpx.Timeout(12.0, connect=4.0)
 
 
 def _llm_base_url() -> str | None:
+    if os.environ.get("REDLEDGER_AI_ENABLED", "").lower() != "true":
+        return None
     raw = os.environ.get("LLM_PROXY_URL", "").strip()
     if not raw:
         return None
@@ -149,7 +151,7 @@ async def list_models():
     url = f"{base}/v1/models"
     try:
         async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            r = await client.get(url)
+            r = await client.get(url, headers=_lm_studio_auth_headers())
             if r.status_code >= 400:
                 raise HTTPException(502, f"Local LLM returned HTTP {r.status_code}")
             try:
@@ -187,8 +189,7 @@ async def chat_completions(body: ChatRequest):
     if not base:
         raise HTTPException(
             503,
-            "LLM_PROXY_URL is not set. Example: http://127.0.0.1:11434 (Ollama) or http://127.0.0.1:1234 (LM Studio). "
-            "In Docker, use http://host.docker.internal:11434 to reach the host.",
+            "AI sharing is disabled or unconfigured. Enable REDLEDGER_AI_ENABLED=true and configure LLM_PROXY_URL after reviewing data-sharing settings.",
         )
 
     upstream = f"{base}/v1/chat/completions"
@@ -204,12 +205,11 @@ async def chat_completions(body: ChatRequest):
                     headers={
                         "Content-Type": "application/json",
                         "Accept": "text/event-stream",
+                        **_lm_studio_auth_headers(),
                     },
                 ) as response:
                     if response.status_code >= 400:
-                        err_text = (await response.aread()).decode(errors="replace")[:800]
-                        # Single SSE-style error chunk the UI can surface
-                        msg = json.dumps({"error": {"message": err_text or str(response.status_code)}})
+                        msg = json.dumps({"error": {"message": f"AI provider returned HTTP {response.status_code}"}})
                         yield f"data: {msg}\n\n".encode()
                         return
                     async for chunk in response.aiter_bytes():

@@ -81,6 +81,10 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyReload, setHistoryReload] = useState(0);
+  const [shareAssetContext, setShareAssetContext] = useState(false);
 
   const scrollRef = useRef(null);
   const stickRef = useRef(true);
@@ -105,10 +109,15 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
   useEffect(() => {
     stickRef.current = true;
     setMessages([]);
+    setShareAssetContext(false);
+    let cancelled = false;
+    setHistoryError(''); setHistoryLoading(true);
     api.get(`/chat/asset/${assetId}`)
-      .then(({ data }) => setMessages(data))
-      .catch(() => {});
-  }, [assetId]);
+      .then(({ data }) => { if (!cancelled) setMessages(data); })
+      .catch(() => { if (!cancelled) setHistoryError('Chat history could not be loaded. Retry before sending.'); })
+      .finally(() => { if (!cancelled) setHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [assetId, historyReload]);
 
   // ── Load models ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -197,16 +206,18 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
   const clearChat = async () => {
     abortRef.current?.abort();
     stickRef.current = true;
-    setMessages([]);
     setLoading(false);
-    try { await api.delete(`/chat/asset/${assetId}`); } catch { /* ignore */ }
-    toast.success('Chat cleared');
+    try {
+      await api.delete(`/chat/asset/${assetId}`);
+      setMessages([]);
+      toast.success('Chat cleared');
+    } catch { toast.error('Chat could not be cleared. Your history is still available.'); }
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
   const send = async () => {
     const text = input.trim();
-    if (!text || !model || loading) return;
+    if (!text || !model || historyLoading || historyError || loading) return;
 
     stickRef.current = true;
 
@@ -217,7 +228,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
     setLoading(true);
     setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
 
-    const systemText = buildSystemPrompt(asset, linkedFindings, linkedCredentials, notes);
+    const systemText = shareAssetContext ? buildSystemPrompt(asset, linkedFindings, linkedCredentials, notes) : 'Assist with the user-provided assessment context. No asset records have been included.';
     const apiMessages = [
       { role: 'system', content: systemText },
       ...nextMessages.map(({ role, content }) => ({ role, content })),
@@ -233,7 +244,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
     try {
       const res = await fetch('/api/assistant/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': api.defaults.headers.common['X-CSRF-Token'] || '' },
         body: JSON.stringify({ model, messages: apiMessages, stream: true }),
         signal: ac.signal,
       });
@@ -310,7 +321,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
           { role: 'user', content: text },
           { role: 'assistant', content: assistantContent },
         ]);
-      } catch { /* non-critical — chat still visible in UI */ }
+      } catch { toast.error('This reply could not be saved. Copy it before leaving or reloading.'); }
     }
   };
 
@@ -328,6 +339,8 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
 
   return (
     <div className="mb-8">
+      {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
+      {historyError && <div role="alert" className="card text-sm mb-3">{historyError}<button className="btn-secondary ml-3" onClick={() => setHistoryReload(value => value + 1)}>Retry history</button></div>}
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-base font-medium flex items-center gap-2">
@@ -358,6 +371,10 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
         </div>
       </div>
 
+      <div className="card text-sm space-y-2">
+        <p>Sending shares your message and this chat history with the AI provider configured by your administrator. Chat history is saved on the RedLedger server.</p>
+        <label className="flex items-start gap-2"><input type="checkbox" checked={shareAssetContext} onChange={e => setShareAssetContext(e.target.checked)} disabled={loading} /><span>Also share this asset’s details, linked finding summaries, credential metadata (without secret values), and notes.</span></label>
+      </div>
       {/* Chat panel */}
       <div className="card flex flex-col" style={{ height: '480px' }}>
         {/* Messages */}
@@ -370,7 +387,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
             <p className="py-8 text-center text-sm text-text-muted">
               Ask about attack vectors, enumeration steps, or testing ideas for this asset.
               <br />
-              <span className="text-2xs">Messages sent only to your local LLM — select text to save as a note.</span>
+              <span className="text-2xs">Select text to save as a note. Review the sharing controls before sending.</span>
             </p>
           )}
           {messages.map((m, i) => {
@@ -407,7 +424,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
-            disabled={loading || !model}
+            disabled={historyLoading || !!historyError || loading || !model}
           />
           <div className="mt-2 flex justify-end gap-2">
             {loading && (
@@ -423,7 +440,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
               type="button"
               onClick={send}
               className="btn-primary flex items-center gap-2 text-sm"
-              disabled={loading || !model || !input.trim()}
+              disabled={historyLoading || !!historyError || loading || !model || !input.trim()}
             >
               <Send className="w-3.5 h-3.5" />
               {loading ? 'Thinking…' : 'Send'}

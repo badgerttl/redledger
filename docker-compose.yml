@@ -7,16 +7,34 @@
 services:
   redledger:
     build: .
+    user: "${REDLEDGER_UID:-10001}:${REDLEDGER_GID:-10001}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256m,mode=1777,nosuid,nodev
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${REDLEDGER_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     volumes:
       - ./data:/app/data:Z
     environment:
       - DATA_DIR=/app/data
       - SCAN_DIR=/app/data/scan
+      - REDLEDGER_ADMIN_PASSWORD=${REDLEDGER_ADMIN_PASSWORD:-}
+      - REDLEDGER_ADMIN_USERNAME=${REDLEDGER_ADMIN_USERNAME:-admin}
+      - REDLEDGER_PUBLIC_URL=${REDLEDGER_PUBLIC_URL:-http://localhost:8000}
+      - REDLEDGER_CORS_ORIGINS=${REDLEDGER_CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+      - REDLEDGER_OIDC_ISSUER=${REDLEDGER_OIDC_ISSUER:-}
+      - REDLEDGER_OIDC_CLIENT_ID=${REDLEDGER_OIDC_CLIENT_ID:-}
+      - REDLEDGER_OIDC_CLIENT_SECRET=${REDLEDGER_OIDC_CLIENT_SECRET:-}
+      - REDLEDGER_ENCRYPTION_KEY=${REDLEDGER_ENCRYPTION_KEY:-}
+      - REDLEDGER_SESSION_KEY=${REDLEDGER_SESSION_KEY:-}
+      - REDLEDGER_AI_ENABLED=${REDLEDGER_AI_ENABLED:-false}
       # Use this if you are running Ollama on the same machine as Docker
       #- LLM_PROXY_URL=http://host.docker.internal:11434
       # Use this if you are running LM Studio on the same machine as Docker
-      - LLM_PROXY_URL=http://host.docker.internal:1234
+      - LLM_PROXY_URL=${LLM_PROXY_URL:-http://host.docker.internal:1234}
       #- LLM_PROXY_URL=http://127.0.0.1:1234
     restart: unless-stopped

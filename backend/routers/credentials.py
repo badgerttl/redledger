@@ -1,10 +1,11 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, selectinload
 
 from backend.database import get_db
+from backend.security import protect, reveal
 from backend.models import Asset, Credential, Engagement
 
 router = APIRouter(tags=["credentials"])
@@ -33,7 +34,7 @@ class CredentialUpdate(BaseModel):
     asset_ids: Optional[list[int]] = None
 
 
-def _serialize(c: Credential, *, mask_secret: bool = False) -> dict:
+def _serialize(c: Credential, *, mask_secret: bool = True) -> dict:
     return {
         "id": c.id,
         "engagement_id": c.engagement_id,
@@ -65,6 +66,7 @@ def create_credential(engagement_id: int, body: CredentialCreate, db: Session = 
         raise HTTPException(404, "Engagement not found")
     data = body.model_dump()
     asset_ids = data.pop("asset_ids", [])
+    data["secret"] = protect(data["secret"])
     cred = Credential(engagement_id=engagement_id, **data)
     if asset_ids:
         cred.assets = db.query(Asset).filter(Asset.id.in_(asset_ids)).all()
@@ -92,7 +94,7 @@ def update_credential(credential_id: int, body: CredentialUpdate, db: Session = 
     data = body.model_dump(exclude_unset=True)
     asset_ids = data.pop("asset_ids", None)
     for k, v in data.items():
-        setattr(cred, k, v)
+        setattr(cred, k, protect(v) if k == "secret" else v)
     if asset_ids is not None:
         cred.assets = db.query(Asset).filter(Asset.id.in_(asset_ids)).all()
     db.commit()
@@ -134,3 +136,12 @@ def delete_credential(credential_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Credential not found")
     db.delete(cred)
     db.commit()
+
+
+@router.post("/credentials/{credential_id}/reveal")
+def reveal_credential(credential_id: int, response: Response, db: Session = Depends(get_db)):
+    cred = db.get(Credential, credential_id)
+    if not cred:
+        raise HTTPException(404, "Credential not found")
+    response.headers["Cache-Control"] = "no-store"
+    return {"secret": reveal(cred.secret)}

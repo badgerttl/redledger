@@ -1,6 +1,6 @@
 import datetime
 from sqlalchemy import (
-    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table,
+    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table, LargeBinary,
 )
 from sqlalchemy.orm import relationship, backref
 from backend.database import Base
@@ -17,6 +17,12 @@ finding_tool_output = Table(
     "finding_tool_output", Base.metadata,
     Column("finding_id", Integer, ForeignKey("findings.id", ondelete="CASCADE"), primary_key=True),
     Column("tool_output_id", Integer, ForeignKey("tool_outputs.id", ondelete="CASCADE"), primary_key=True),
+)
+
+evidence_finding = Table(
+    "evidence_finding", Base.metadata,
+    Column("screenshot_id", Integer, ForeignKey("screenshots.id", ondelete="CASCADE"), primary_key=True),
+    Column("finding_id", Integer, ForeignKey("findings.id", ondelete="CASCADE"), primary_key=True),
 )
 
 asset_tag = Table(
@@ -125,7 +131,7 @@ class Asset(Base):
     engagement = relationship("Engagement", back_populates="assets")
     children = relationship("Asset", backref=backref("parent", remote_side=[id]), cascade="all")
     notes = relationship("Note", back_populates="asset", cascade="all, delete-orphan")
-    screenshots = relationship("Screenshot", back_populates="asset", cascade="all, delete-orphan",
+    screenshots = relationship("Screenshot", back_populates="asset", cascade="save-update, merge",
                                foreign_keys="Screenshot.asset_id")
     tags = relationship("Tag", secondary=asset_tag, back_populates="assets")
     findings = relationship("Finding", secondary=finding_asset, back_populates="affected_assets")
@@ -190,6 +196,12 @@ class Screenshot(Base):
     __tablename__ = "screenshots"
 
     id = Column(Integer, primary_key=True, index=True)
+    engagement_id = Column(Integer, ForeignKey("engagements.id", ondelete="CASCADE"), nullable=True)
+    captured_at = Column(String(40), default="", nullable=False)
+    sha256 = Column(String(64), default="", nullable=False)
+    original_id = Column(Integer, ForeignKey("screenshots.id"), nullable=True)
+    redaction_note = Column(Text, default="", nullable=False)
+    archived = Column(Boolean, default=False, nullable=False)
     asset_id = Column(Integer, ForeignKey("assets.id", ondelete="CASCADE"), nullable=True)
     finding_id = Column(Integer, ForeignKey("findings.id", ondelete="CASCADE"), nullable=True)
     file_path = Column(String(500), nullable=False)
@@ -199,6 +211,8 @@ class Screenshot(Base):
 
     asset = relationship("Asset", back_populates="screenshots", foreign_keys=[asset_id])
     finding = relationship("Finding", back_populates="screenshots", foreign_keys=[finding_id])
+
+    linked_findings = relationship("Finding", secondary=evidence_finding, back_populates="linked_evidence")
 
 
 class Finding(Base):
@@ -210,6 +224,15 @@ class Finding(Base):
     description = Column(Text, default="")
     impact = Column(Text, default="")
     remediation = Column(Text, default="")
+    remediation_owner = Column(Text, default="")
+    due_date = Column(String(10), default="")
+    ticket_reference = Column(Text, default="")
+    disposition = Column(String(30), default="open")
+    retest_date = Column(String(10), default="")
+    retest_result = Column(String(30), default="pending")
+    verification_notes = Column(Text, default="")
+    verification_evidence_json = Column(Text, default="[]")
+    history = relationship("FindingHistory", cascade="all, delete-orphan", back_populates="finding")
     severity = Column(String(20), default="Info")  # Critical, High, Medium, Low, Info
     cvss_score = Column(Float, nullable=True)
     cvss_vector = Column(String(255), default="")
@@ -221,11 +244,12 @@ class Finding(Base):
 
     engagement = relationship("Engagement", back_populates="findings")
     affected_assets = relationship("Asset", secondary=finding_asset, back_populates="findings")
-    screenshots = relationship("Screenshot", back_populates="finding", cascade="all, delete-orphan",
+    screenshots = relationship("Screenshot", back_populates="finding", cascade="save-update, merge",
                                foreign_keys="Screenshot.finding_id")
     linked_tool_outputs = relationship("ToolOutput", secondary=finding_tool_output, back_populates="findings")
     tags = relationship("Tag", secondary=finding_tag, back_populates="findings")
     notes = relationship("FindingNote", back_populates="finding", cascade="all, delete-orphan")
+    linked_evidence = relationship("Screenshot", secondary=evidence_finding, back_populates="linked_findings")
 
 
 class Credential(Base):
@@ -372,3 +396,93 @@ class ChatMessage(Base):
     role = Column(String(20), nullable=False)            # 'user' | 'assistant'
     content = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class ReportRevision(Base):
+    """Append-only rendered report revision; never rebuilt from live findings."""
+    __tablename__ = "report_revisions"
+
+    id = Column(String(36), primary_key=True)
+    engagement_id = Column(Integer, ForeignKey("engagements.id"), nullable=False, index=True)
+    created_at = Column(DateTime, default=_utcnow)
+    snapshot_json = Column(Text, nullable=False)
+    markdown = Column(Text, nullable=False)
+    html = Column(Text, nullable=False)
+    pdf = Column(LargeBinary, nullable=False)
+
+
+class AuthUser(Base):
+    __tablename__ = "auth_users"
+    id = Column(Integer, primary_key=True)
+    username = Column(String(120), unique=True, nullable=False)
+    password_hash = Column(Text, nullable=True)
+    is_admin = Column(Boolean, default=False, nullable=False)
+    active = Column(Boolean, default=True, nullable=False)
+    oidc_identity = Column(Text, unique=True, nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    csrf_token = Column(String(100), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class EngagementMember(Base):
+    __tablename__ = "engagement_members"
+    engagement_id = Column(Integer, ForeignKey("engagements.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    role = Column(String(20), default="viewer", nullable=False)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id = Column(Integer, primary_key=True)
+    actor_id = Column(Integer, nullable=True)
+    action = Column(String(160), nullable=False)
+    outcome = Column(String(20), nullable=False)
+    created_at = Column(DateTime, default=_utcnow)
+
+
+class LoginThrottle(Base):
+    __tablename__ = "login_throttle"
+    key = Column(String(64), primary_key=True)
+    attempts = Column(Integer, default=0, nullable=False)
+    window_start = Column(DateTime, default=_utcnow, nullable=False)
+
+
+class FindingHistory(Base):
+    __tablename__ = "finding_history"
+    id = Column(Integer, primary_key=True)
+    finding_id = Column(Integer, ForeignKey("findings.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_id = Column(Integer, nullable=True)
+    changes_json = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=_utcnow)
+    finding = relationship("Finding", back_populates="history")
+
+
+class ReportReview(Base):
+    """Append-only review of an immutable report revision."""
+    __tablename__ = "report_reviews"
+
+    id = Column(Integer, primary_key=True)
+    revision_id = Column(String(36), ForeignKey("report_revisions.id", ondelete="CASCADE"), nullable=False, index=True)
+    reviewer_id = Column(Integer, ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
+    reviewer_name = Column(String(120), nullable=False)
+    decision = Column(String(30), nullable=False)
+    comment = Column(Text, default="")
+    created_at = Column(DateTime, default=_utcnow)
+
+
+class RetentionQuarantine(Base):
+    """Private recovery record for legacy rows with unknowable ownership."""
+    __tablename__ = "retention_quarantine"
+
+    id = Column(Integer, primary_key=True)
+    source_table = Column(String(80), nullable=False)
+    source_key = Column(Text, nullable=False)
+    record_json = Column(Text, nullable=False)
+    reason = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)

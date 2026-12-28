@@ -1,0 +1,56 @@
+# Changelog
+
+## Unreleased
+
+- Fix excluded findings reappearing in HTML and PDF report downloads.
+- Store append-only report revisions with frozen Markdown, HTML, PDF and source
+  metadata. Downloads may select a revision; existing Markdown artifacts remain
+  available when no revision exists.
+- Allow reports with no findings. Preview creates a frozen revision that downloads
+  reuse; generating again creates a new revision.
+- Sanitize rendered Markdown, escape HTML fields and restrict PDF resource loading.
+
+- Add offline private recovery archives with versioned manifests, per-file hashes,
+  complete SQLite table inventories and non-overwriting restores.
+- Reject unsafe, oversized or incomplete legacy ZIP imports; roll back copied
+  evidence and database changes if report restoration fails.
+- Require explicit AI opt-in, restrict default CORS and constrain SPA file serving.
+- Label legacy transfers as private and incomplete; document recovery procedures.
+
+- Add local Argon2 accounts and OIDC/PKCE sign-in, opaque revocable sessions,
+  CSRF protection and administrator-managed viewer/editor engagement access.
+- Encrypt credentials, mask ordinary responses, audit explicit reveal, and prevent
+  passwords/provider error bodies/query credentials from appearing in responses/logs.
+- Add versioned migration tracking and deployment/recovery-key documentation.
+- Add allowlisted aggregate-only sanitized sharing separate from private transfers.
+- Patch frontend dependencies; dependency audit reports zero advisories.
+- Restore loopback Compose binding by default with an explicit environment override.
+
+- Group navigation, expose Scope and synchronize the current engagement with URLs.
+- Replace repeated dashboard tables with readiness/remediation/status summaries.
+- Add responsive navigation, a split-pane finding editor, saved views, configurable
+  columns, persistent filters, keyboard row controls and unsaved-change guards.
+
+### Phase 3 — lifecycle and delivery
+
+- Added remediation ownership, due dates, ticket references, disposition, retest
+  results, verification evidence, and append-only lifecycle history.
+- Added a central evidence library with integrity checks, capture dates, multiple
+  finding links, original retention, static-image redaction and archive/restore.
+- Added executive/technical report templates, text/color branding, explicit client
+  and internal content selection, readiness checks, version history and independent
+  reviewer sign-off. All formats remain frozen to the selected revision.
+- Fixed legacy preview generation CSRF, older redacted-copy selection, asset cycles,
+  and deleted-asset chat/association leakage through reused IDs. Legacy orphaned
+  records are preserved in private quarantine instead of reassigned.
+- Added asset-context AI consent and corrected provider/storage disclosures.
+
+### Phase 4 — release engineering
+
+- Added hash-locked dependencies, verified offline guide inputs, additive upgrade
+  tests from the original schema, and disposable application/browser test runners.
+- Added non-root read-only container defaults, health checks, pinned multi-platform
+  base images and Debian inputs, and native AMD64/ARM64 CI smoke jobs.
+- Added container-runtime path mapping for private restores, retained sign-off and
+  derivative recovery tests, atomic deletion file handling, and visible chat errors.
+- Added an isolated synthetic demonstration and screenshot/deployment walkthroughs.

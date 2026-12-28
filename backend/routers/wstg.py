@@ -1,6 +1,8 @@
 import json
+import os
 import re
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from backend.database import get_db
+from backend.data_paths import DATA_DIR
 from backend.models import ChecklistItem, Engagement
 
 router = APIRouter(tags=["wstg"])
@@ -19,12 +22,12 @@ WSTG_DIR = _HERE / "guides" / "wstg"
 WSTG_CATEGORIES_DIR = WSTG_DIR / "categories"
 WSTG_TESTS_DIR = WSTG_DIR / "tests"
 WSTG_INDEX_PATH = WSTG_DIR / "index.json"
+WSTG_CACHE_DIR = DATA_DIR / "guides" / "wstg"
 
 # ── GitHub ─────────────────────────────────────────────────────────────────
 GITHUB_API = "https://api.github.com/repos/OWASP/wstg/contents"
-GITHUB_RAW = "https://raw.githubusercontent.com/OWASP/wstg/master"
 WSTG_DOC = "document/4-Web_Application_Security_Testing"
-BRANCH = "master"
+BRANCH = "2f6c30465d53ee790910cac7244038a85a1ebd67"
 
 # ── Category metadata ──────────────────────────────────────────────────────
 # Maps checklist phase name → (key, WSTG-ID, GitHub folder name)
@@ -50,9 +53,28 @@ WSTG_PHASE_PREFIX = "WSTG - "
 # ── Index helpers ──────────────────────────────────────────────────────────
 
 def _ensure_dirs():
-    WSTG_DIR.mkdir(parents=True, exist_ok=True)
-    WSTG_CATEGORIES_DIR.mkdir(parents=True, exist_ok=True)
-    WSTG_TESTS_DIR.mkdir(parents=True, exist_ok=True)
+    (WSTG_CACHE_DIR / "categories").mkdir(parents=True, exist_ok=True, mode=0o700)
+    (WSTG_CACHE_DIR / "tests").mkdir(parents=True, exist_ok=True, mode=0o700)
+
+
+def _guide_content(section, filename):
+    for root in (WSTG_CACHE_DIR, WSTG_DIR):
+        candidate = root / section / filename
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8")
+    return None
+
+
+def _write_cache(section, filename, content):
+    destination = WSTG_CACHE_DIR / section / filename
+    temporary = destination.with_name(destination.name + '.' + uuid4().hex + '.tmp')
+    try:
+        with temporary.open('x', encoding='utf-8') as output:
+            os.chmod(temporary, 0o600)
+            output.write(content)
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _build_index() -> dict:
@@ -85,9 +107,7 @@ def _build_index() -> dict:
 
 def _get_index() -> dict:
     if not WSTG_INDEX_PATH.exists():
-        _ensure_dirs()
-        index = _build_index()
-        WSTG_INDEX_PATH.write_text(json.dumps(index, indent=2), encoding="utf-8")
+        return _build_index()
     return json.loads(WSTG_INDEX_PATH.read_text(encoding="utf-8"))
 
 
@@ -123,9 +143,9 @@ def get_wstg_index():
 def get_wstg_category(key: str):
     if key not in KEY_TO_META:
         raise HTTPException(404, f"Unknown category: {key}")
-    cache = WSTG_CATEGORIES_DIR / f"{key}.md"
-    if cache.exists():
-        return {"content": cache.read_text(encoding="utf-8"), "downloaded": True}
+    content = _guide_content('categories', f'{key}.md')
+    if content is not None:
+        return {"content": content, "downloaded": True}
     index = _get_index()
     cat = next((c for c in index["categories"] if c["key"] == key), None)
     if not cat:
@@ -135,13 +155,13 @@ def get_wstg_category(key: str):
 
 @router.get("/guides/wstg/tests/{test_id}")
 def get_wstg_test(test_id: str):
-    cache = WSTG_TESTS_DIR / f"{test_id}.md"
-    if cache.exists():
-        return {"content": cache.read_text(encoding="utf-8"), "downloaded": True}
     index = _get_index()
     for cat in index["categories"]:
         test = next((t for t in cat["tests"] if t["id"] == test_id), None)
         if test:
+            content = _guide_content('tests', f'{test_id}.md')
+            if content is not None:
+                return {"content": content, "downloaded": True}
             return {"content": _test_stub(test), "downloaded": False}
     raise HTTPException(404, f"Test {test_id} not found")
 
@@ -150,8 +170,7 @@ def get_wstg_test(test_id: str):
 async def refresh_wstg():
     """
     Download all WSTG category READMEs and individual test files from OWASP GitHub.
-    Saves to backend/guides/wstg/{categories,tests}/ for offline use.
-    Regenerates the navigation index from downloaded data.
+    Saves a writable DATA_DIR cache; bundled application content stays unchanged.
     """
     return await download_wstg_content()
 
@@ -168,6 +187,7 @@ async def download_wstg_content() -> dict:
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "redledger-runtime",
     }
 
     async with httpx.AsyncClient(timeout=30, headers=headers) as client:
@@ -195,7 +215,7 @@ async def download_wstg_content() -> dict:
                 try:
                     r = await client.get(readme["download_url"])
                     r.raise_for_status()
-                    (WSTG_CATEGORIES_DIR / f"{cat['key']}.md").write_text(r.text, encoding="utf-8")
+                    _write_cache('categories', f"{cat['key']}.md", r.text)
                     stats["categories"] += 1
                 except Exception as exc:
                     stats["errors"].append(f"{cat['id']} README: {exc}")
@@ -208,7 +228,7 @@ async def download_wstg_content() -> dict:
                 try:
                     r = await client.get(entry["download_url"])
                     r.raise_for_status()
-                    (WSTG_TESTS_DIR / f"{test_id}.md").write_text(r.text, encoding="utf-8")
+                    _write_cache('tests', f"{test_id}.md", r.text)
                     stats["tests"] += 1
                 except Exception as exc:
                     stats["errors"].append(f"{test_id}: {exc}")

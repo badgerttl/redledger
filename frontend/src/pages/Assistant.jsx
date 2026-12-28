@@ -48,6 +48,9 @@ export default function Assistant() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyReload, setHistoryReload] = useState(0);
   const [modelsLoading, setModelsLoading] = useState(true);
   const scrollContainerRef = useRef(null);
   const chatAbortRef = useRef(null);
@@ -84,10 +87,14 @@ export default function Assistant() {
     }
     stickToBottomRef.current = true;
     setMessages([]);
+    let cancelled = false;
+    setHistoryError(''); setHistoryLoading(true);
     api.get(`/chat/engagement/${engagementId}`)
-      .then(({ data }) => setMessages(data))
-      .catch(() => {});
-  }, [engagementId]);
+      .then(({ data }) => { if (!cancelled) setMessages(data); })
+      .catch(() => { if (!cancelled) setHistoryError('Chat history could not be loaded. Retry before sending.'); })
+      .finally(() => { if (!cancelled) setHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [engagementId, historyReload]);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -104,7 +111,7 @@ export default function Assistant() {
       });
     } catch {
       setModels([]);
-      toast.error('Could not load models (is LLM_PROXY_URL set and the local server up?)');
+      toast.error('AI is disabled or unavailable. Ask your administrator to review AI sharing settings.');
     } finally {
       setModelsLoading(false);
     }
@@ -193,10 +200,12 @@ export default function Assistant() {
     if (!engagementId) return;
     chatAbortRef.current?.abort();
     stickToBottomRef.current = true;
-    setMessages([]);
     setLoading(false);
-    try { await api.delete(`/chat/engagement/${engagementId}`); } catch { /* ignore */ }
-    toast.success('Chat cleared');
+    try {
+      await api.delete(`/chat/engagement/${engagementId}`);
+      setMessages([]);
+      toast.success('Chat cleared');
+    } catch { toast.error('Chat could not be cleared. Your history is still available.'); }
   };
 
   const stopGeneration = useCallback(() => {
@@ -205,7 +214,7 @@ export default function Assistant() {
 
   const send = async () => {
     const text = input.trim();
-    if (!text || !model || loading || !engagementId) return;
+    if (!text || !model || historyLoading || historyError || loading || !engagementId) return;
 
     stickToBottomRef.current = true;
 
@@ -239,7 +248,7 @@ export default function Assistant() {
     try {
       const res = await fetch('/api/assistant/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': api.defaults.headers.common['X-CSRF-Token'] || '' },
         body: JSON.stringify({
           model,
           messages: apiMessages,
@@ -326,7 +335,7 @@ export default function Assistant() {
           { role: 'user', content: text },
           { role: 'assistant', content: assistantContent },
         ]);
-      } catch { /* non-critical — chat still visible in UI */ }
+      } catch { toast.error('This reply could not be saved. Copy it before leaving or reloading.'); }
     }
   };
 
@@ -385,20 +394,21 @@ export default function Assistant() {
             <MessageSquare className="h-6 w-6 text-accent" />
             Assistant
           </h1>
+          <p className="mt-1 text-sm text-text-secondary">Sending shares your message, chat history, and configured system instructions with the administrator-selected AI provider. Review sensitive content before sending.</p>
           <p className="mt-0.5 text-sm text-text-muted">
             {llmConnected ? (
               engagementLabel ? (
                 <>
                   Chat for <span className="font-medium text-text-secondary">{engagementLabel}</span> is saved in
-                  this browser only.
+                  the RedLedger server.
                 </>
               ) : (
-                <>{"This engagement's chat is saved in this browser only."}</>
+                <>{"This engagement's chat is saved in the RedLedger server."}</>
               )
             ) : engagementLabel ? (
               <>
                 Chat for <span className="font-medium text-text-secondary">{engagementLabel}</span> is saved in
-                this browser only. Could not reach a local model — set{' '}
+                the RedLedger server. AI is disabled or unavailable — configure{' '}
                 <span className="font-mono text-2xs">LLM_PROXY_URL</span> on the server (e.g.{' '}
                 <span className="font-mono text-2xs">http://127.0.0.1:11434</span> for{' '}
                 <span className="font-mono text-2xs">Ollama</span>,{' '}
@@ -409,7 +419,7 @@ export default function Assistant() {
               </>
             ) : (
               <>
-                Chat is saved per engagement in this browser. Could not reach a local model — set{' '}
+                Chat is saved per engagement on the RedLedger server. AI is disabled or unavailable — configure{' '}
                 <span className="font-mono text-2xs">LLM_PROXY_URL</span> on the server (e.g.{' '}
                 <span className="font-mono text-2xs">http://127.0.0.1:11434</span> for{' '}
                 <span className="font-mono text-2xs">Ollama</span>,{' '}
@@ -463,6 +473,8 @@ export default function Assistant() {
         </div>
       </div>
 
+      {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
+      {historyError && <div role="alert" className="card text-sm mb-3">{historyError}<button className="btn-secondary ml-3" onClick={() => setHistoryReload(value => value + 1)}>Retry history</button></div>}
       <div className="card flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollContainerRef}
@@ -511,7 +523,7 @@ export default function Assistant() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
-            disabled={loading || !model}
+            disabled={historyLoading || !!historyError || loading || !model}
           />
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <ContextUsageDonut
@@ -527,7 +539,7 @@ export default function Assistant() {
                   Stop
                 </button>
               )}
-              <button type="button" onClick={send} className="btn-primary flex items-center gap-2" disabled={loading || !model || !input.trim()}>
+              <button type="button" onClick={send} className="btn-primary flex items-center gap-2" disabled={historyLoading || !!historyError || loading || !model || !input.trim()}>
                 <Send className="h-4 w-4" />
                 {loading ? 'Thinking…' : 'Send'}
               </button>

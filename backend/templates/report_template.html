@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Penetration Test Report — {{ engagement.name }}</title>
+<title>{{ options.branding.title if options else "Penetration Test Report" }} — {{ engagement.name }}</title>
 <style>
   :root {
-    --accent: #6366f1;
+    --accent: {{ options.branding.accent if options else "#6366f1" }};
     --critical: #dc2626;
     --high: #f97316;
     --medium: #eab308;
@@ -175,7 +175,8 @@
 <!-- Cover Page -->
 <div class="cover">
   <h1>{{ engagement.name }}</h1>
-  <p class="subtitle">Penetration Test Report</p>
+  <p class="subtitle">{{ options.branding.title if options else 'Penetration Test Report' }}</p>
+  {% if options %}<p>{{ options.branding.organization }} · {{ options.template | capitalize }} · {{ options.audience | capitalize }}</p>{% endif %}
   <div class="meta-grid">
     <div class="meta-item">
       <label>Client</label>
@@ -304,6 +305,15 @@
     {% endif %}
   </div>
   <div class="finding-body">
+    {% if options and options.template == 'technical' and (f.remediation_owner or f.due_date or f.ticket_reference or f.retest_date) %}
+    <div class="finding-section"><h4>Remediation tracking</h4>
+      {% if f.remediation_owner %}<p><strong>Owner:</strong> {{ f.remediation_owner }}</p>{% endif %}
+      {% if f.due_date %}<p><strong>Due:</strong> {{ f.due_date }}</p>{% endif %}
+      {% if f.ticket_reference %}<p><strong>Ticket:</strong> {{ f.ticket_reference }}</p>{% endif %}
+      {% if f.disposition %}<p><strong>Disposition:</strong> {{ f.disposition }}</p>{% endif %}
+      {% if f.retest_date %}<p><strong>Retest:</strong> {{ f.retest_date }} · {{ f.retest_result }}</p>{% endif %}
+    </div>
+    {% endif %}
     {% if f.description %}
     <div class="finding-section">
       <h4>Description</h4>
@@ -328,6 +338,7 @@
       <div class="rich-text">{{ f.references | markdown }}</div>
     </div>
     {% endif %}
+    {% if f.internal_notes %}<div class="finding-section"><h4>Internal finding notes</h4>{% for note in f.internal_notes %}<div class="rich-text">{{ note.body | markdown }}</div>{% endfor %}</div>{% endif %}
     {% set embeds = f.screenshots | embed_screenshots %}
     {% if embeds %}
     <div class="finding-section">
@@ -355,5 +366,8 @@
 <p>No findings recorded for this engagement.</p>
 {% endif %}
 
+{% if internal_notes %}<h2>Internal engagement notes</h2>{% for note in internal_notes %}<div class="rich-text">{{ note.body | markdown }}</div>{% endfor %}{% endif %}
+{% if options %}<p>{{ options.branding.footer }}</p>{% endif %}
+<p>Revision: {{ revision_id }} · Generated: {{ generated_at }}</p>
 </body>
 </html>

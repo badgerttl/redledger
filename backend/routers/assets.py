@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, selectinload, contains_eager
 
 from backend.database import get_db
-from backend.models import Asset, Engagement, Tag
+from backend.models import Asset, Engagement, Tag, ChatMessage, ToolOutput, credential_asset
 
 VALID_ASSET_TYPES = {"host", "web_page", "api_endpoint", "domain", "network", "database", "git_repo", "mobile_app", "cloud_resource"}
 
@@ -105,6 +105,18 @@ def update_asset(asset_id: int, body: AssetUpdate, db: Session = Depends(get_db)
             ).first()
             if not parent:
                 raise HTTPException(404, "Parent asset not found in this engagement")
+            # A parent may itself be a descendant. Reject the entire cycle before
+            # changing any fields, including pre-existing malformed ancestry.
+            ancestors = {asset.id}
+            while parent is not None:
+                if parent.id in ancestors:
+                    raise HTTPException(422, "Asset hierarchy cannot contain a cycle")
+                ancestors.add(parent.id)
+                if parent.parent_asset_id is None:
+                    break
+                parent = db.get(Asset, parent.parent_asset_id)
+                if parent is None or parent.engagement_id != asset.engagement_id:
+                    raise HTTPException(422, "Parent asset hierarchy is inconsistent")
     for k, v in data.items():
         setattr(asset, k, v)
     if tag_ids is not None:
@@ -119,6 +131,23 @@ def delete_asset(asset_id: int, db: Session = Depends(get_db)):
     asset = db.query(Asset).filter(Asset.id == asset_id).first()
     if not asset:
         raise HTTPException(404, "Asset not found")
+    # Asset.children cascades deletion. Generic chat contexts and unidirectional
+    # references need explicit cleanup even when SQLite FK enforcement is off.
+    # Otherwise a reused SQLite ID can attach another engagement's old content.
+    pending, deleted_ids = [asset], set()
+    while pending:
+        node = pending.pop()
+        if node.id in deleted_ids or node.engagement_id != asset.engagement_id:
+            raise HTTPException(409, "Asset hierarchy is inconsistent; repair it before deleting")
+        deleted_ids.add(node.id)
+        pending.extend(node.children)
+    db.query(ChatMessage).filter(
+        ChatMessage.context_type == "asset", ChatMessage.context_id.in_(deleted_ids),
+    ).delete(synchronize_session=False)
+    db.execute(credential_asset.delete().where(credential_asset.c.asset_id.in_(deleted_ids)))
+    db.query(ToolOutput).filter(ToolOutput.asset_id.in_(deleted_ids)).update(
+        {"asset_id": None}, synchronize_session=False,
+    )
     db.delete(asset)
     db.commit()
 

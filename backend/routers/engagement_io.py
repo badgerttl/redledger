@@ -23,7 +23,7 @@ import shutil
 import tempfile
 import uuid
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
@@ -31,6 +31,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
 from backend.database import get_db
+from backend.security import protect, reveal
 from backend.data_paths import UPLOAD_DIR, REPORT_DIR
 from backend.models import (
     Engagement, Scope, ScopeEntry,
@@ -44,6 +45,59 @@ from backend.models import (
 router = APIRouter(tags=["engagement_io"])
 
 EXPORT_FORMAT_VERSION = "1"
+MAX_IMPORT_BYTES = 256 * 1024 * 1024
+
+
+def _archive_path(root: Path, value: str) -> Path:
+    if not isinstance(value, str) or not value:
+        raise HTTPException(400, "Missing archive file reference")
+    relative = PurePosixPath(value)
+    if relative.is_absolute() or ".." in relative.parts or "\\" in value:
+        raise HTTPException(400, "Unsafe archive file reference")
+    path = (root / value).resolve()
+    if not path.is_relative_to(root.resolve()) or not path.is_file():
+        raise HTTPException(400, "Referenced archive file is missing")
+    return path
+
+
+def _validate_archive_files(manifest: dict, root: Path) -> None:
+    assets = manifest.get("assets", [])
+    tools = manifest.get("tool_outputs", [])
+    findings = manifest.get("findings", [])
+    ids = {}
+    for name, records in (("assets", assets), ("tool_outputs", tools), ("findings", findings)):
+        values = [record["id"] for record in records]
+        if len(values) != len(set(values)):
+            raise HTTPException(400, "Duplicate record identifiers")
+        ids[name] = set(values)
+    parents = {a["id"]: a.get("parent_old_id") for a in assets}
+    for asset in assets:
+        seen = set()
+        parent = asset["id"]
+        while parent is not None:
+            if parent in seen or parent not in parents:
+                raise HTTPException(400, "Invalid asset hierarchy")
+            seen.add(parent)
+            parent = parents[parent]
+    for tool in tools:
+        if tool.get("asset_old_id") is not None and tool["asset_old_id"] not in ids["assets"]:
+            raise HTTPException(400, "Missing linked asset")
+    for finding in findings:
+        if not set(finding.get("affected_asset_old_ids", [])) <= ids["assets"] or not set(finding.get("linked_tool_output_old_ids", [])) <= ids["tool_outputs"]:
+            raise HTTPException(400, "Missing finding relationship")
+    for credential in manifest.get("credentials", []):
+        if not set(credential.get("linked_asset_old_ids", [])) <= ids["assets"]:
+            raise HTTPException(400, "Missing credential relationship")
+    for section in ("assets", "findings"):
+        for record in manifest.get(section, []):
+            for screenshot in record.get("screenshots", []):
+                _archive_path(root, screenshot.get("zip_path"))
+    for report in manifest.get("reports", []):
+        _archive_path(root, report.get("zip_path"))
+        name = report.get("filename", "")
+        if name and (Path(name).name != name or "\\" in name):
+            raise HTTPException(400, "Unsafe report filename")
+
 
 
 # ── helpers ───────────────────────────────────────────────────────────
@@ -93,9 +147,8 @@ def _register_engagement_screenshot_files(
     for sc in rows:
         p = Path(sc.file_path)
         if not p.is_file():
-            id_to_zip[sc.id] = None
-            continue
-        zip_name = f"files/{p.name}"
+            raise HTTPException(409, "Evidence file is missing; export aborted")
+        zip_name = f"files/{sc.id}_{p.name}"
         if zip_name not in seen_zip:
             files_to_include.append((p, zip_name))
             seen_zip.add(zip_name)
@@ -153,6 +206,8 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
 
     manifest = {
         "version": EXPORT_FORMAT_VERSION,
+        "purpose": "private-transfer",
+        "omitted_record_types": ["engagement_notes", "finding_notes", "chat_messages", "scan_jobs", "scan_job_files", "code_review_results", "semgrep_results", "report_revisions", "evidence_library", "evidence_links", "evidence_redaction_history", "finding_lifecycle_history", "report_reviews"],
         "engagement": {
             "name": eng.name,
             "description": eng.description,
@@ -218,7 +273,7 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
             {
                 "id": c.id,
                 "username": c.username,
-                "secret": c.secret,
+                "secret": reveal(c.secret),
                 "secret_type": c.secret_type,
                 "source": c.source,
                 "access_level": c.access_level,
@@ -284,11 +339,11 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
             try:
                 zf.write(disk_path, zip_name)
             except OSError:
-                pass  # skip missing files — already noted by zip_path being None
+                raise HTTPException(409, "An export file could not be read; export aborted")
     buf.seek(0)
 
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in eng.name)[:50]
-    filename = f"redledger_{safe_name}_{engagement_id}.zip"
+    filename = f"redledger_private_{safe_name}_{engagement_id}.zip"
 
     return StreamingResponse(
         buf,
@@ -304,13 +359,29 @@ async def import_engagement(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
-    content = await file.read()
+    content = await file.read(MAX_IMPORT_BYTES + 1)
+    if len(content) > MAX_IMPORT_BYTES:
+        raise HTTPException(413, "Archive exceeds import size limit")
     if not zipfile.is_zipfile(io.BytesIO(content)):
         raise HTTPException(400, "Uploaded file is not a valid zip archive")
 
     tmpdir = Path(tempfile.mkdtemp(prefix="redledger_import_"))
+    created_paths = []
+    db.info["import_created_paths"] = created_paths
+    succeeded = False
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            names = zf.namelist()
+            if len(names) != len(set(names)):
+                raise HTTPException(400, "Duplicate archive members")
+            if sum(info.file_size for info in zf.infolist()) > MAX_IMPORT_BYTES:
+                raise HTTPException(413, "Expanded archive exceeds import size limit")
+            for member in zf.infolist():
+                path = PurePosixPath(member.filename)
+                if path.is_absolute() or ".." in path.parts or "\\" in member.filename:
+                    raise HTTPException(400, "Unsafe archive member")
+                if (member.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise HTTPException(400, "Archive symlinks are not supported")
             zf.extractall(tmpdir)
 
         manifest_path = tmpdir / "manifest.json"
@@ -321,13 +392,22 @@ async def import_engagement(
         if str(manifest.get("version")) != EXPORT_FORMAT_VERSION:
             raise HTTPException(400, f"Unsupported export version: {manifest.get('version')!r}")
 
-        return _do_import(db, manifest, tmpdir)
+        _validate_archive_files(manifest, tmpdir)
+        result = _do_import(db, manifest, tmpdir)
+        succeeded = True
+        return result
 
     except HTTPException:
+        db.rollback()
         raise
     except Exception as exc:
-        raise HTTPException(400, f"Import failed: {exc}") from exc
+        db.rollback()
+        raise HTTPException(400, "Import failed validation; no database changes committed") from exc
     finally:
+        if not succeeded:
+            for path in created_paths:
+                path.unlink(missing_ok=True)
+        db.info.pop("import_created_paths", None)
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
@@ -489,7 +569,7 @@ def _do_import(db: Session, manifest: dict, tmpdir: Path) -> dict:
         cred = Credential(
             engagement_id=eng.id,
             username=c_data.get("username", ""),
-            secret=c_data.get("secret", ""),
+            secret=protect(c_data.get("secret", "")),
             secret_type=c_data.get("secret_type", "plaintext"),
             source=c_data.get("source", ""),
             access_level=c_data.get("access_level", ""),
@@ -527,30 +607,28 @@ def _do_import(db: Session, manifest: dict, tmpdir: Path) -> dict:
             notes=al.get("notes", ""),
         ))
 
-    db.commit()
-    db.refresh(eng)
-
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     for rd in manifest.get("reports", []):
         zp = rd.get("zip_path")
-        if not zp:
-            continue
-        src = tmpdir / zp
-        if not src.exists():
-            continue
+        src = _archive_path(tmpdir, zp)
         fname = rd.get("filename") or Path(zp).name
         m = re.match(r"^engagement_\d+_(.+)$", fname)
         dst = REPORT_DIR / (f"engagement_{eng.id}_{m.group(1)}" if m else f"engagement_{eng.id}_{fname}")
+        if dst.exists():
+            raise HTTPException(409, "Report destination already exists")
+        db.info["import_created_paths"].append(dst)
         try:
             shutil.copy2(src, dst)
         except OSError:
-            pass
+            raise HTTPException(400, "Could not restore report file")
 
+    db.commit()
     return {
         "id": eng.id,
         "name": eng.name,
         "status": eng.status,
         "message": f"Engagement '{eng.name}' imported successfully.",
+        "warnings": ["Legacy transfers omit engagement/finding notes, chat, scan records, report revisions/reviews, lifecycle history and library evidence/link/redaction metadata. Use private recovery archives for complete restoration."],
     }
 
 
@@ -566,23 +644,28 @@ def _import_screenshot(
     caption = sd.get("caption", "")
 
     if not zip_path:
-        return
+        raise HTTPException(400, "Evidence file is absent from archive")
 
-    src = tmpdir / zip_path
-    if not src.exists():
-        return
+    src = _archive_path(tmpdir, zip_path)
 
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     ext = Path(original_filename).suffix or ".bin"
     stored_name = f"{uuid.uuid4().hex}{ext}"
     dest = UPLOAD_DIR / stored_name
 
+    db.info["import_created_paths"].append(dest)
     try:
         shutil.copy2(src, dest)
     except OSError:
-        return
+        raise HTTPException(400, "Could not restore evidence file")
 
+    import hashlib
+    from datetime import datetime
+    owner = db.get(Asset, asset_id) if asset_id else db.get(Finding, finding_id)
     sc = Screenshot(
+        engagement_id=owner.engagement_id,
+        sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),
+        captured_at=sd.get("captured_at") or datetime.utcnow().isoformat(),
         asset_id=asset_id,
         finding_id=finding_id,
         file_path=str(dest),
@@ -591,3 +674,19 @@ def _import_screenshot(
     )
     db.add(sc)
     db.flush()
+
+
+@router.get("/engagements/{engagement_id}/share-summary")
+def sanitized_summary(engagement_id: int, db: Session = Depends(get_db)):
+    """Allowlisted aggregate sharing: no free text, identifiers, evidence or secrets."""
+    from fastapi.responses import JSONResponse
+    if not db.get(Engagement, engagement_id):
+        raise HTTPException(404, "Engagement not found")
+    severities = {name: 0 for name in ("Critical", "High", "Medium", "Low", "Info", "Other")}
+    statuses = {name: 0 for name in ("draft", "confirmed", "reported", "remediated", "other")}
+    for finding in db.query(Finding).filter_by(engagement_id=engagement_id):
+        severities[finding.severity if finding.severity in severities else "Other"] += 1
+        statuses[finding.status if finding.status in statuses else "other"] += 1
+    return JSONResponse({"version": 1, "purpose": "sanitized-summary", "severity_counts": severities,
+                         "status_counts": statuses, "total_findings": sum(severities.values())},
+                        headers={"Content-Disposition": 'attachment; filename="redledger-sanitized-summary.json"'})

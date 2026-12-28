@@ -4,15 +4,20 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "prebuild": "node ../backend/scripts/download_wstg.mjs",
+    "prebuild": "node ../backend/scripts/verify_wstg.mjs",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "guides:update": "node ../backend/scripts/download_wstg.mjs",
+    "test:browser": "python3 ../scripts/test_browser.py"
   },
   "dependencies": {
-    "@tiptap/pm": "^3.22.4",
-    "@tiptap/react": "^3.22.4",
-    "@tiptap/starter-kit": "^3.22.4",
+    "@fontsource/jetbrains-mono": "6.0.1",
+    "@fontsource/plus-jakarta-sans": "6.0.1",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
     "axios": "^1.7.0",
     "clsx": "^2.1.0",
     "lucide-react": "^0.460.0",
@@ -23,17 +28,18 @@
     "react-dropzone": "^14.3.0",
     "react-hot-toast": "^2.4.0",
     "react-markdown": "^9.0.0",
-    "react-router-dom": "^6.28.0",
+    "react-router-dom": "7.18.8",
     "remark-gfm": "^4.0.0",
     "tiptap-markdown": "^0.9.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.3.0",
+    "@vitejs/plugin-react": "6.4.0",
     "autoprefixer": "^10.4.0",
+    "playwright": "1.66.1",
     "postcss": "^8.4.0",
     "tailwindcss": "^3.4.0",
-    "vite": "^5.4.0"
+    "vite": "8.4.6"
   }
 }

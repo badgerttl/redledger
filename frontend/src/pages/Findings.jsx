@@ -1,3 +1,6 @@
+import FindingDetail from './FindingDetail';
+import { useAuth } from '../components/AuthGate';
+import { useUnsavedChanges } from '../context/UnsavedChangesContext';
 import { useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/client';
@@ -90,8 +93,27 @@ function AssetPicker({ allAssets, selected, onChange }) {
   );
 }
 
+const COLUMN_OPTIONS = [
+  { key: 'title', label: 'Title' }, { key: 'severity', label: 'Severity' },
+  { key: 'cvss_score', label: 'CVSS' }, { key: 'status', label: 'Status' },
+  { key: 'phase', label: 'Phase' }, { key: 'assets', label: 'Assets' }, { key: 'tags', label: 'Tags', nosort: true },
+];
+function readPreferences(key) { try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; } }
+
 export default function Findings() {
   const { id } = useParams();
+  return <FindingsWorkspace key={id} id={id} />;
+}
+
+function FindingsWorkspace({ id }) {
+  const user = useAuth();
+  const preferenceKey = `redledger.findings.${user?.id}.${id}`;
+  const [preferences] = useState(() => readPreferences(preferenceKey));
+  const [columns, setColumns] = useState(() => ['title', ...(Array.isArray(preferences.columns) ? preferences.columns : COLUMN_OPTIONS.map(c => c.key)).filter(key => key !== 'title' && COLUMN_OPTIONS.some(c => c.key === key))]);
+  const [views, setViews] = useState(preferences.views || {});
+  const [viewName, setViewName] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const navigate = useNavigate();
   const { settings } = useSettings();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -120,10 +142,10 @@ export default function Findings() {
   const [createMode, setCreateMode] = useState(null); // null | 'manual' | 'ai'
 
   // Table controls
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterAsset, setFilterAsset] = useState('');
-  const [sortKey, setSortKey] = useState('created_at');
-  const [sortDir, setSortDir] = useState('desc');
+  const [searchQuery, setSearchQuery] = useState(preferences.search || '');
+  const [filterAsset, setFilterAsset] = useState(preferences.asset || '');
+  const [sortKey, setSortKey] = useState(preferences.sortKey || 'created_at');
+  const [sortDir, setSortDir] = useState(preferences.sortDir || 'desc');
 
   // Manual form state
   const [form, setForm] = useState(EMPTY_MANUAL_FORM);
@@ -158,6 +180,30 @@ export default function Findings() {
 
   const [refresh, setRefresh] = useState(0);
   const reload = () => setRefresh((r) => r + 1);
+  const inspectedId = Number(searchParams.get('finding')) || null;
+  const selectFinding = finding => setSearchParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (finding) next.set('finding', finding); else next.delete('finding');
+    return next;
+  });
+  const currentView = () => ({ search: searchQuery, severity: filterSeverity, status: filterStatus, asset: filterAsset, sortKey, sortDir, columns });
+  const applyView = view => {
+    setSearchQuery(view.search || ''); setFilterAsset(view.asset || ''); setSortKey(view.sortKey || 'created_at'); setSortDir(view.sortDir || 'desc');
+    setColumns(['title', ...(view.columns || []).filter(key => key !== 'title' && COLUMN_OPTIONS.some(c => c.key === key))]);
+    setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('sev', view.severity || ''); next.set('status', view.status || ''); return next; });
+  };
+  useEffect(() => {
+    if (!searchParams.toString() && (preferences.severity || preferences.status)) {
+      setSearchParams({ sev: preferences.severity || '', status: preferences.status || '' }, { replace: true });
+    }
+  }, []);
+  useEffect(() => { try { localStorage.setItem(preferenceKey, JSON.stringify({ ...currentView(), views })); } catch { /* Session remains usable without local storage. */ } }, [searchQuery, filterSeverity, filterStatus, filterAsset, sortKey, sortDir, columns, views, preferenceKey]);
+  useEffect(() => {
+    if (inspectedId && window.matchMedia('(max-width: 1279px)').matches) document.getElementById('finding-inspector')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [inspectedId]);
+  const createDirty = showCreate && (queuedFiles.length > 0 || JSON.stringify(form) !== JSON.stringify(EMPTY_MANUAL_FORM) || JSON.stringify(aiForm) !== JSON.stringify(EMPTY_AI_FORM) || !!aiGenerated);
+  const markDraftClean = useUnsavedChanges(createDirty);
+
 
   useEffect(() => {
     api.get('/finding-templates').then(({ data }) => setTemplates(data)).catch(() => {});
@@ -166,6 +212,7 @@ export default function Findings() {
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
+      setLoading(true); setLoadError('');
       try {
         const [findingsRes, assetsRes] = await Promise.all([
           api.get(`/engagements/${id}/findings`, { signal: controller.signal }),
@@ -174,8 +221,8 @@ export default function Findings() {
         setFindings(findingsRes.data);
         setAssets(assetsRes.data);
       } catch (err) {
-        if (err.name !== 'CanceledError') toast.error(err.message);
-      }
+        if (err.name !== 'CanceledError') { setLoadError(err.message); toast.error(err.message); }
+      } finally { if (!controller.signal.aborted) setLoading(false); }
     };
     load();
     return () => controller.abort();
@@ -286,7 +333,7 @@ export default function Findings() {
         await api.post(`/findings/${data.id}/screenshots`, fd);
       }
       toast.success('Finding created');
-      closeCreate();
+      closeCreate(true);
       navigate(`/e/${id}/findings/${data.id}`, { state: { from: `/e/${id}/findings`, fromLabel: 'Findings' } });
     } catch (err) {
       toast.error(err.message);
@@ -330,7 +377,7 @@ export default function Findings() {
     try {
       const res = await fetch('/api/assistant/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': api.defaults.headers.common['X-CSRF-Token'] || '' },
         body: JSON.stringify({
           model,
           messages: [
@@ -413,7 +460,7 @@ export default function Findings() {
     try {
       const { data } = await api.post(`/engagements/${id}/findings`, payload);
       toast.success('Finding created');
-      closeCreate();
+      closeCreate(true);
       navigate(`/e/${id}/findings/${data.id}`, { state: { from: `/e/${id}/findings`, fromLabel: 'Findings' } });
     } catch (err) {
       toast.error(err.message);
@@ -464,7 +511,9 @@ export default function Findings() {
 
   // ── Shared helpers ─────────────────────────────────────────────────────────
 
-  const closeCreate = () => {
+  const closeCreate = (force = false) => {
+    if (force !== true && createDirty && !window.confirm('Discard this unsaved finding?')) return;
+    markDraftClean();
     aiAbortRef.current?.abort();
     setShowCreate(false);
     setCreateMode(null);
@@ -580,7 +629,7 @@ export default function Findings() {
               )}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div className="col-span-2"><label className="label">Title *</label><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
             <div>
               <label className="label">Severity</label>
@@ -600,7 +649,7 @@ export default function Findings() {
                 {PHASES.map((p) => <option key={p} value={p}>{p || 'Select...'}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><label className="label">CVSS Score</label><input type="number" step="0.1" min="0" max="10" className="input" value={form.cvss_score} onChange={(e) => setForm({ ...form, cvss_score: e.target.value })} /></div>
               <div><label className="label">CVSS Vector</label><input className="input" placeholder="CVSS:3.1/AV:N/..." value={form.cvss_vector} onChange={(e) => setForm({ ...form, cvss_vector: e.target.value })} /></div>
             </div>
@@ -609,7 +658,7 @@ export default function Findings() {
             <label className="label block mb-1">Description (Markdown)</label>
             <MarkdownEditor value={form.description} onChange={(v) => setForm((prev) => ({ ...prev, description: v }))} minHeight="120px" />
           </div>
-          <div className="grid grid-cols-2 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div>
               <label className="label block mb-1">Impact</label>
               <MarkdownEditor value={form.impact} onChange={(v) => setForm((prev) => ({ ...prev, impact: v }))} minHeight="100px" />
@@ -671,8 +720,9 @@ export default function Findings() {
             </h2>
           </div>
 
+          <p className="text-sm text-text-muted">Generate sends the finding details entered below to the AI provider configured by your administrator. Review and remove sensitive content before generating.</p>
           {/* Core metadata */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="col-span-2">
               <label className="label">Title *</label>
               <input className="input" value={aiForm.title} onChange={(e) => setAiForm((prev) => ({ ...prev, title: e.target.value }))} />
@@ -695,7 +745,7 @@ export default function Findings() {
                 {PHASES.map((p) => <option key={p} value={p}>{p || 'Select...'}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="label">CVSS Score</label>
                 <input type="number" step="0.1" min="0" max="10" className="input" value={aiForm.cvss_score} onChange={(e) => setAiForm((prev) => ({ ...prev, cvss_score: e.target.value }))} />
@@ -806,7 +856,7 @@ export default function Findings() {
                   minHeight="120px"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="label block mb-1">Impact</label>
                   <MarkdownEditor
@@ -837,7 +887,7 @@ export default function Findings() {
       <div className="space-y-3 mb-4">
         {/* Row 1: search + export */}
         <div className="flex flex-wrap gap-3 items-end justify-between">
-          <div className="min-w-[260px] flex-1 max-w-md">
+          <div className="min-w-0 w-full sm:w-auto sm:min-w-[260px] flex-1 max-w-md">
             <label className="label" htmlFor="findings-search">Search</label>
             <input
               id="findings-search"
@@ -865,7 +915,7 @@ export default function Findings() {
           <div className="flex gap-1 items-center flex-wrap">
             <span className="text-xs text-text-muted mr-1">Severity:</span>
             {SEVERITIES.map((s) => (
-              <button key={s} onClick={() => setFilterSeverity(s)} className={`btn-ghost text-xs ${filterSeverity === s ? 'bg-accent/10 text-accent' : ''}`}>
+              <button key={s} onClick={() => setFilterSeverity(s)} aria-pressed={filterSeverity === s} className={`btn-ghost text-xs ${filterSeverity === s ? 'bg-accent/10 text-accent' : ''}`}>
                 {s || 'All'}
               </button>
             ))}
@@ -873,7 +923,7 @@ export default function Findings() {
           <div className="flex gap-1 items-center flex-wrap">
             <span className="text-xs text-text-muted mr-1">Status:</span>
             {STATUSES.map((s) => (
-              <button key={s} onClick={() => setFilterStatus(s)} className={`btn-ghost text-xs ${filterStatus === s ? 'bg-accent/10 text-accent' : ''}`}>
+              <button key={s} onClick={() => setFilterStatus(s)} aria-pressed={filterStatus === s} className={`btn-ghost text-xs ${filterStatus === s ? 'bg-accent/10 text-accent' : ''}`}>
                 {s || 'All'}
               </button>
             ))}
@@ -882,6 +932,7 @@ export default function Findings() {
             <span className="text-xs text-text-muted mr-1">Asset:</span>
             <select
               className="input text-xs py-1 pr-6 h-auto"
+              aria-label="Filter by asset"
               value={filterAsset}
               onChange={(e) => setFilterAsset(e.target.value)}
             >
@@ -906,14 +957,24 @@ export default function Findings() {
         </div>
       </div>
 
+      <div className="card mb-4 flex flex-wrap gap-3 items-end">
+        <label className="text-xs">Saved views<select aria-label="Saved views" className="input mt-1" value="" onChange={e => { const name = e.target.value; if (views[name]) { setViewName(name); applyView(views[name]); } }}><option value="">Choose a view</option>{Object.keys(views).map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+        <label className="text-xs">View name<input className="input mt-1" value={viewName} onChange={e => setViewName(e.target.value)} maxLength={60} /></label>
+        <button className="btn-secondary" disabled={!viewName.trim()} onClick={() => setViews(previous => ({ ...previous, [viewName.trim()]: currentView() }))}>Save view</button>
+        {views[viewName] && <button className="btn-ghost" onClick={() => setViews(previous => { const next = { ...previous }; delete next[viewName]; return next; })}>Delete view</button>}
+        <details className="relative"><summary className="btn-secondary cursor-pointer">Columns</summary><div className="absolute right-0 z-20 w-44 p-3 bg-card border border-border rounded-lg shadow-card space-y-2">{COLUMN_OPTIONS.map(column => <label key={column.key} className="flex gap-2 text-sm"><input type="checkbox" checked={columns.includes(column.key)} disabled={column.key === 'title'} onChange={() => setColumns(previous => previous.includes(column.key) ? previous.filter(key => key !== column.key) : COLUMN_OPTIONS.map(c => c.key).filter(key => previous.includes(key) || key === column.key))} />{column.label}</label>)}</div></details>
+        <span className="text-xs text-text-muted">↑↓ move between rows · Enter opens a finding</span>
+      </div>
+
       {/* ── Bulk action bar ──────────────────────────────────────────────────── */}
       {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 mb-3 px-4 py-2.5 rounded-lg border border-accent/30 bg-accent/5">
+        <div className="flex flex-wrap items-center gap-3 mb-3 px-4 py-2.5 rounded-lg border border-accent/30 bg-accent/5">
           <span className="text-sm font-medium text-text-primary">{selectedIds.size} selected</span>
           <div className="flex items-center gap-2 ml-auto">
             <select
               className="input text-xs py-1 h-auto"
               defaultValue=""
+              aria-label="Set selected finding status"
               disabled={bulkStatusWorking}
               onChange={(e) => { if (e.target.value) handleBulkStatus(e.target.value); e.target.value = ''; }}
             >
@@ -933,14 +994,15 @@ export default function Findings() {
               onClick={() => setSelectedIds(new Set())}
               className="btn-ghost text-xs text-text-muted"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-label="Clear selection" />
             </button>
           </div>
         </div>
       )}
 
       {/* ── Table ────────────────────────────────────────────────────────────── */}
-      <div className="card p-0 overflow-hidden">
+      <div className={`grid gap-4 items-start ${inspectedId ? 'xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]' : ''}`}>
+      <div className="card p-0 min-w-0 overflow-auto max-h-[75vh]">
         <table className="w-full">
           <thead>
             <tr className="border-b border-border">
@@ -956,16 +1018,8 @@ export default function Findings() {
                     : <Square className="w-4 h-4" />}
                 </button>
               </th>
-              {[
-                { key: 'title', label: 'Title' },
-                { key: 'severity', label: 'Severity' },
-                { key: 'cvss_score', label: 'CVSS' },
-                { key: 'status', label: 'Status' },
-                { key: 'phase', label: 'Phase' },
-                { key: 'assets', label: 'Assets' },
-                { key: 'tags', label: 'Tags', nosort: true },
-              ].map(({ key, label, nosort }) => (
-                <th key={key} className="text-left px-4 py-3 text-xs font-medium text-text-muted uppercase tracking-wider">
+              {COLUMN_OPTIONS.filter(column => columns.includes(column.key)).map(({ key, label, nosort }) => (
+                <th key={key} aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} className="text-left px-4 py-3 text-xs font-medium text-text-muted uppercase tracking-wider">
                   {nosort ? label : (
                     <button
                       type="button"
@@ -982,50 +1036,48 @@ export default function Findings() {
             </tr>
           </thead>
           <tbody>
-            {visibleFindings.map((f) => (
-              <tr key={f.id} className={`table-row cursor-pointer ${selectedIds.has(f.id) ? 'bg-accent/5' : ''}`} onClick={() => navigate(`/e/${id}/findings/${f.id}`, { state: { from: `/e/${id}/findings`, fromLabel: 'Findings' } })}>
-                <td className="px-4 py-3" onClick={(e) => { e.stopPropagation(); toggleSelect(f.id); }}>
-                  {selectedIds.has(f.id)
-                    ? <CheckSquare className="w-4 h-4 text-accent" />
-                    : <Square className="w-4 h-4 text-text-muted hover:text-text-primary transition-colors" />}
-                </td>
-                <td className="px-4 py-3 text-sm font-medium text-text-primary">{f.title}</td>
-                <td className="px-4 py-3"><SeverityBadge severity={f.severity} /></td>
-                <td className="px-4 py-3 text-sm text-text-secondary">{f.cvss_score ?? '—'}</td>
-                <td className="px-4 py-3"><StatusBadge status={f.status} /></td>
-                <td className="px-4 py-3 text-sm text-text-secondary">{f.phase || '—'}</td>
-                <td className="px-4 py-3 text-sm text-text-secondary">
-                  {f.affected_assets?.length
-                    ? (
-                      <div className="flex flex-col gap-0.5">
-                        {f.affected_assets.map((a) => (
-                          <span key={a.id} className="block">
-                            {a.name}{a.target ? <span className="text-text-muted font-mono text-xs"> ({a.target})</span> : ''}
-                          </span>
-                        ))}
-                      </div>
-                    )
-                    : '—'}
-                </td>
-                <td className="px-4 py-3"><div className="flex gap-1 flex-wrap">{f.tags?.map((t) => <TagBadge key={t.id} tag={t} />)}</div></td>
-                <td className="px-4 py-3">
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setDeleteTarget(f.id); }}
-                    className="text-text-muted hover:text-red-400 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </td>
+            {visibleFindings.map((f, index) => (
+              <tr key={f.id} data-finding-row={f.id} tabIndex={0} aria-selected={selectedIds.has(f.id)} className={`table-row cursor-pointer ${inspectedId === f.id ? 'bg-accent/10' : ''}`} onClick={() => selectFinding(f.id)} onKeyDown={event => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter') { event.preventDefault(); selectFinding(f.id); }
+                if (event.key === ' ') { event.preventDefault(); toggleSelect(f.id); }
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault(); const next = visibleFindings[index + (event.key === 'ArrowDown' ? 1 : -1)];
+                  if (next) document.querySelector(`[data-finding-row="${next.id}"]`)?.focus();
+                }
+              }}>
+                <td><input type="checkbox" aria-label={`Select ${f.title}`} checked={selectedIds.has(f.id)} onClick={e => e.stopPropagation()} onChange={() => toggleSelect(f.id)} /></td>
+                {COLUMN_OPTIONS.filter(column => columns.includes(column.key)).map(column => <td key={column.key} className={`text-sm ${column.key === 'title' ? 'min-w-[12rem]' : ''}`}>
+                  {column.key === 'title' ? <button className="text-left font-medium text-text-primary hover:text-accent" onClick={() => selectFinding(f.id)}>{f.title}</button>
+                    : column.key === 'severity' ? <SeverityBadge severity={f.severity} />
+                    : column.key === 'status' ? <StatusBadge status={f.status} />
+                    : column.key === 'assets' ? <span>{f.affected_assets?.map(a => a.name).join(', ') || '—'}</span>
+                    : column.key === 'tags' ? <div className="flex gap-1 flex-wrap">{f.tags?.map(tag => <TagBadge key={tag.id} tag={tag} />)}</div>
+                    : <span className="text-text-secondary">{f[column.key] ?? '—'}</span>}
+                </td>)}
+                <td><button aria-label={`Delete ${f.title}`} onClick={e => { e.stopPropagation(); setDeleteTarget(f.id); }} className="text-text-muted hover:text-red-400"><Trash2 className="w-4 h-4" /></button></td>
               </tr>
             ))}
-            {findings.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-text-muted">No findings yet</td></tr>
+            {loading && <tr><td colSpan={columns.length + 2} role="status">Loading findings…</td></tr>}
+            {loadError && <tr><td colSpan={columns.length + 2} role="alert">Could not load findings: {loadError}. <button className="btn-secondary" onClick={reload}>Retry</button></td></tr>}
+            {!loading && !loadError && findings.length === 0 && (
+              <tr><td colSpan={columns.length + 2} className="px-4 py-8 text-center text-sm text-text-muted">No findings yet</td></tr>
             )}
             {findings.length > 0 && visibleFindings.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-text-muted">No findings match the current filters.</td></tr>
+              <tr><td colSpan={columns.length + 2} className="px-4 py-8 text-center text-sm text-text-muted">No findings match the current filters.</td></tr>
             )}
           </tbody>
         </table>
+      </div>
+      {inspectedId && <aside id="finding-inspector" aria-label="Finding workspace" className="card min-w-0 xl:max-h-[75vh] xl:overflow-auto scroll-mt-16">
+        <div className="flex justify-between gap-2 mb-4 border-b border-border pb-3">
+          <button className="btn-ghost text-xs" onClick={() => navigate(`/e/${id}/findings/${inspectedId}`)}>Open full page</button>
+          <button className="btn-ghost text-xs" onClick={() => selectFinding(null)}>Close finding</button>
+        </div>
+        <FindingDetail key={inspectedId} engagementId={id} selectedFindingId={inspectedId} embedded onSaved={reload} onLoaded={() => {
+          if (window.matchMedia('(max-width: 1279px)').matches) requestAnimationFrame(() => document.getElementById('finding-inspector')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+        }} />
+      </aside>}
       </div>
 
       <ConfirmDialog

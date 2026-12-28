@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { updateManifest, verifyGuides } from './verify_wstg.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const checklistPath = path.join(root, 'wstg_checklist.json');
@@ -12,7 +13,8 @@ const indexPath = path.join(wstgDir, 'index.json');
 
 const githubApi = 'https://api.github.com/repos/OWASP/wstg/contents';
 const wstgDoc = 'document/4-Web_Application_Security_Testing';
-const branch = 'master';
+// Pin a revision with the directory layout used by this checklist (2024-12).
+const branch = '2f6c30465d53ee790910cac7244038a85a1ebd67';
 
 const categoryMeta = {
   'WSTG - Information Gathering': ['info', 'WSTG-INFO', '01-Information_Gathering'],
@@ -143,7 +145,8 @@ async function downloadWstg(index) {
 async function main() {
   const index = await getIndex();
   const before = await cachedCounts(index);
-  if (before.categories >= before.expectedCategories && before.tests >= before.expectedTests) {
+  if (!process.argv.includes('--force') && before.categories >= before.expectedCategories && before.tests >= before.expectedTests) {
+    await verifyGuides();
     console.log(JSON.stringify({ status: 'cached', categories: before.categories, tests: before.tests }));
     return;
   }
@@ -161,6 +164,10 @@ async function main() {
 
   if (after.categories < after.expectedCategories || after.tests < after.expectedTests) {
     process.exitCode = 1;
+  } else if (stats.errors.length) {
+    process.exitCode = 1;
+  } else {
+    await updateManifest(branch);
   }
 }
 

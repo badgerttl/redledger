@@ -1,191 +1,146 @@
 # RedLedger
 
-A self-hosted offensive security engagement management tool. Track scope, assets, findings, credentials, tool output, checklists, and reports — with an optional local LLM assistant — all from a single container.
+**From engagement scope to a reviewed, immutable report.**
 
----
+RedLedger is a self-hosted workspace for authorized security engagements. Keep
+scope, assets, findings, remediation, evidence, and delivery together in one
+FastAPI + React application, backed by SQLite and deployed as a single container.
 
-## Quick Start
+![Synthetic engagement dashboard showing readiness and remediation progress](docs/screenshots/dashboard-desktop.png)
 
-Supports both **Docker** and **Podman**.
+## Start locally
 
-```bash
-# Docker
-docker compose up --build
-
-# Podman
-podman compose up --build
-```
-
-Open **http://localhost:8000** in your browser.
-
-> **Apple Silicon / ARM64:** The `Dockerfile` defaults to `linux/arm64`. On x86_64/AMD64, remove the `--platform=linux/arm64` lines or build explicitly:
-> ```bash
-> docker build --platform linux/amd64 -t redledger .
-> ```
-
----
-
-## Features
-
-| Area | What you get |
-|---|---|
-| **Engagements** | Multiple engagements with client info, dates, status, and rules of engagement |
-| **Scope** | In-scope / out-of-scope narrative plus structured scope entries |
-| **Assets** | Hosts and web pages with notes, screenshots, tags, recon hints, linked findings, and linked credentials |
-| **Findings** | Severity, CVSS, status workflow, Markdown fields, templates, affected assets, and evidence screenshots |
-| **Credentials** | Per-engagement credential store with masked secrets and linked assets |
-| **Tool Output** | Paste or attach output; import **Nmap XML** to create host assets; **Burp** import supported |
-| **Checklists** | Per-phase items with PTES-aligned defaults |
-| **Activity Log** | Timeline of all engagement actions |
-| **Phase Guides** | In-app reference for Reconnaissance through Reporting (`/guides`) |
-| **Reports** | Generate **HTML** or **PDF** reports (WeasyPrint); Markdown saved under `data/reports/` |
-| **Assistant** | Chat UI proxied to a local OpenAI-compatible API (Ollama or LM Studio) |
-| **Settings** | Themes, accent colors, assistant system prompt, and full engagement backup (export/import) |
-
----
-
-## Architecture
-
-- **Backend:** FastAPI + SQLAlchemy + SQLite
-- **Frontend:** React + Tailwind CSS (served by FastAPI in production)
-- **Container:** Single OCI image, multi-stage build (Node → Python)
-- **Data:** SQLite + uploads + generated reports in a mounted volume (`./data/` by default)
-
----
-
-## Configuration
-
-### Environment Variables
-
-| Variable | Purpose |
-|---|---|
-| `DATA_DIR` | Directory for the DB, uploads, and reports. Default: `./data` locally, `/app/data` in the image |
-| `LLM_PROXY_URL` | Base URL for the Assistant (no trailing slash). e.g. `http://host.docker.internal:11434` for Ollama from inside Docker |
-| `LM_API_TOKEN` / `LMSTUDIO_API_TOKEN` | Optional bearer token for LM Studio's native `/api/v0/models` endpoint |
-| `API_PROXY` | Dev only — backend URL for the dev proxy (default: `http://127.0.0.1:8000`) |
-
-### Local LLM (Assistant)
-
-1. Run **Ollama** or **LM Studio** with an OpenAI-compatible server on your host machine.
-2. Set `LLM_PROXY_URL` to that base URL in `docker-compose.yml`. If you are not using the assistant, omit or comment out this variable.
-3. Inside Docker, `localhost` refers to the container — use `host.docker.internal` (Docker Desktop) or your host's IP instead.
-
-The assistant calls `/v1/models` and `/v1/chat/completions` through the backend proxy. Model context lengths are surfaced when the runtime exposes them (LM Studio `/api/v0/models` or Ollama `/api/show`).
-
----
-
-## Data & Storage
-
-All data lives under `DATA_DIR`:
-
-```
-data/
-  offsec.db       # SQLite database
-  uploads/        # Screenshots and uploaded files
-  reports/        # Generated reports
-```
-
-The directory is created on startup and survives container restarts. The volume mount uses `:Z` for SELinux relabeling (common with Podman on Fedora/RHEL) — harmless when SELinux is not enforcing.
-
-> **Security note:** Credentials and other sensitive fields are stored **unencrypted** in SQLite. For highly sensitive material, use a dedicated vault and reference it in notes. Protect `./data/offsec.db` with filesystem permissions and full-disk encryption (FileVault, LUKS, BitLocker).
-
----
-
-## Export & Import
-
-Go to **Settings → Engagement Backup** to move an engagement between instances or create cold backups.
-
-### Export
-
-1. Select an engagement from the dropdown.
-2. Click **Export**. The browser downloads a `.zip` named after the engagement.
-
-The archive contains:
-- `manifest.json` — All engagement data: metadata, scope, assets, findings, credentials, tool output, checklist items, and activity log.
-- `files/` — Screenshot and attachment binaries.
-- `files/reports/` — Any saved report files for that engagement.
-
-API: `GET /api/engagements/{id}/export`
-
-### Import
-
-1. Click **Select .zip to import** and choose a RedLedger export archive.
-2. A **new** engagement is created with new database IDs — existing engagements are not modified.
-3. Tags are merged by name with the global tag table.
-4. On success, the UI opens the newly imported engagement.
-
-API: `POST /api/engagements/import` with multipart form field `file` set to the zip.
-
-### Deleting an Engagement
-
-Deleting an engagement removes its database rows **and** deletes its uploaded files and generated reports from disk.
-
----
-
-## Development
-
-### Backend
+For a **new installation**, run from the repository root using a non-root host
+account. Existing installations should follow the [upgrade guide](docs/UPGRADE.md)
+first so their database, files, and recovery keys remain protected.
 
 ```bash
-cd backend
-pip install -r requirements.txt
-cd ..
-uvicorn backend.main:app --reload --port 8000
+mkdir -m 700 data
+export REDLEDGER_UID="$(id -u)" REDLEDGER_GID="$(id -g)"
+read -rsp 'Initial administrator password (12+ characters): ' REDLEDGER_ADMIN_PASSWORD
+export REDLEDGER_ADMIN_PASSWORD
+printf '\n'
+docker compose up --build -d
 ```
 
-### Frontend
+Open **http://localhost:8000** and sign in as **`admin`** with the password you
+provided. The default port binding is loopback-only. Local accounts and external
+OIDC/SSO can be used together; administrators assign engagement-level viewer or
+editor access. Podman deployments and persistent UID/GID configuration are covered
+in [deployment](docs/DEPLOYMENT.md).
+
+There is no default production password. Bootstrap credentials create the first
+administrator and do not reset an existing account. After setup, remove the
+bootstrap password from the deployment environment and recreate the container.
+
+## A workspace for the whole engagement
+
+| Area | Capabilities |
+| --- | --- |
+| Engagement | Scope and rules of engagement, client details, timeline, readiness, severity and remediation summaries, activity and notes |
+| Findings | Split-pane editor, Markdown, templates, CVSS, linked assets, persistent filters and saved views, configurable columns, bulk actions, keyboard navigation and unsaved-edit protection |
+| Remediation | Owners, due dates, tickets, disposition, retest results, verification evidence and retained change history |
+| Evidence | Central library, captions, capture times, integrity hashes, finding links and separately retained redacted copies |
+| Delivery | Executive and technical reports, branding, explicit client/internal content, readiness checks, independent reviewer sign-off and immutable version history |
+| Assets and credentials | Asset hierarchy, notes, tags, linked findings; encrypted and masked credential values with explicit audited reveal and support for vault references |
+| Existing workflows | Tool output, Nmap XML and Burp imports, phase checklists, guides, payload references and the existing code-review workspace |
+| Personalization | Existing themes, accent colors and customization; grouped navigation and responsive layouts |
+| Optional AI | Assistant and existing AI workflows, disabled until explicitly enabled for a configured provider |
+
+### Work through findings without losing context
+
+![Synthetic finding list beside its detail and remediation workspace](docs/screenshots/findings-desktop.png)
+
+The dashboard summarizes status; full tables remain in dedicated views. Findings
+open beside the list on desktop and stack on narrow screens. Filters, columns and
+saved views persist per account and engagement in the current browser.
+
+### Preserve evidence and freeze what you deliver
+
+![Synthetic evidence library showing an original and a redacted copy](docs/screenshots/evidence-desktop.png)
+
+Preview, Markdown, HTML and PDF use one saved revision, including the chosen
+findings, exclusions, evidence bytes and metadata. Later edits cannot change an
+already generated report. Empty reports are supported. Client reports exclude
+internal notes and automatically prefer the latest active redacted evidence copy;
+all selected text and evidence still require human review before sharing.
+
+![Synthetic executive report preview](docs/screenshots/report-preview-desktop.png)
+
+## Try the synthetic demonstration
+
+The demo contains an invented Northstar engagement, five findings, remediation
+history, original/redacted evidence, two report revisions and an independent
+review. It makes no network scans and uses documentation-only targets.
+
+With the Python environment installed, use a **new directory**:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+export REDLEDGER_DEMO_PASSWORD='Synthetic-demo-password-2026'
+python -m backend.demo --synthetic-only --data-dir /tmp/redledger-demo
+DATA_DIR=/tmp/redledger-demo REDLEDGER_AI_ENABLED=false \
+  REDLEDGER_PUBLIC_URL=http://127.0.0.1:8766 \
+  uvicorn backend.main:app --host 127.0.0.1 --port 8766
 ```
 
-The dev server runs on **http://localhost:5173** and proxies `/api` to the backend. For production-like testing, run `npm run build` in `frontend/` and use the single-port FastAPI server.
+Open **http://127.0.0.1:8766** and sign in as `demo-admin` or `demo-reviewer` with
+the synthetic password above. The frontend must be built first. The command
+refuses existing unmarked directories; rerunning a completed demo preserves it
+without duplicating records. Follow the [five-minute walkthrough](docs/WALKTHROUGH.md).
+All screenshots in this repository come from that isolated fixture.
 
----
+## Data protection and recovery
 
-## Customization
+All persisted state lives under `DATA_DIR`: SQLite, uploads, scan inputs, legacy
+report files and local recovery keys. Current report revisions are stored in
+SQLite. Keep the data directory private and retain `.secrets/` with its database.
+For stronger separation, inject encryption and session keys from a secret manager.
 
-### Port Recon Hints (`frontend/src/data/portRecommendations.js`)
+Use [private recovery backups](docs/RECOVERY.md) for complete database and file
+recovery. They include accounts, memberships, notes, chat history, report versions,
+review records and future tables. Restores validate manifests and integrity and
+write only to a new destination.
 
-The Assets view displays "Recommended Enumeration" blocks based on an asset's port summary (e.g. `22/tcp (ssh), 80/tcp (http)`). This file controls what commands are suggested.
+Settings keeps **legacy engagement transfer** separate from a complete recovery
+backup and explicitly lists its omissions. **Sanitized summary** exports contain
+allowlisted aggregate counts only. Private archives, selected-content reports and
+sanitized summaries serve different purposes.
 
-**To add or change a port:**
+See [security and account setup](docs/SECURITY.md) for authentication, authorization,
+key management, audit events and AI data sharing. AI requires both
+`REDLEDGER_AI_ENABLED=true` and `LLM_PROXY_URL`; configuring a provider alone does
+not enable it.
 
-1. Open `frontend/src/data/portRecommendations.js`.
-2. Add or edit an entry in `PORT_RECOMMENDATIONS`. Keys are numeric port numbers (`22`, `443`, `8080`, etc.).
-3. Each entry has this shape:
-   - **`service`** — Short label shown in the UI (e.g. `SSH`, `HTTP`).
-   - **`items`** — Array of steps; each step has a `title` (string) and `commands` (array of strings).
-4. Command strings support two placeholders:
-   - **`{target}`** — Replaced with the asset's hostname or IP.
-   - **`{port}`** — Replaced with the port number.
-5. **`SERVICE_ALIASES`** maps service names (as Nmap prints them, lowercase) to a port key. Use this if your summary includes a service name but your block is keyed only by port number (e.g. `ssh` → `22`).
-6. **`GENERIC_RECOMMENDATION`** is the fallback shown when no port-specific entry matches.
+## Develop and test
 
-After editing, run `npm run build` in `frontend/` (or let the dev server reload automatically). For Docker, rebuild the image so the updated bundle is included.
+Use Python 3.12 and Node 22. Dependency locks and bundled guide checks keep normal
+builds independent of live documentation downloads. Fonts are bundled locally.
 
----
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --require-hashes -r backend/requirements-build.lock
+python -m pip install --no-build-isolation --require-hashes -r backend/requirements-test.lock
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m pytest backend/tests -q
+(cd frontend && npx --no-install playwright install --with-deps chromium)
+python scripts/test_browser.py
+```
 
-### Phase Guides (`backend/guides/`)
+The backend tests and browser runner create isolated synthetic databases. Browser
+checks cover desktop and narrow navigation, findings, lifecycle, evidence, report
+parity/workspaces, account workflows and error recovery through the running app.
+For interactive frontend development, run `npm --prefix frontend run dev` and
+configure `REDLEDGER_CORS_ORIGINS=http://localhost:5173` on the loopback backend;
+`API_PROXY` controls the Vite API target.
 
-The in-app **Guides** page (`/guides`) loads Markdown files from `backend/guides/`.
+## Documentation
 
-- Files are named `{slug}.md`, matching the phase slugs defined in `backend/routers/phases.py`:
-  `reconnaissance`, `scanning_and_enumeration`, `exploitation`, `post_exploitation`, `reporting`
-- Edit any `.md` file to update wording, checklists, tooling notes, or methodology to match your org's standards.
-- Content is standard Markdown and is rendered in the UI.
-
-No frontend rebuild is needed for guide changes. With `uvicorn --reload`, saving the file is enough; otherwise restart the API process.
-
-**To rename a phase or add a new one:** Update the `PHASES` list in `backend/routers/phases.py` (slug + display name) and add a matching `{slug}.md` under `backend/guides/`. The Guides page builds its tabs dynamically from `/api/phases`.
-
----
-
-## Podman Notes
-
-- Podman is often rootless; the image creates writable paths under `DATA_DIR`.
-- Volume mounts use `:Z` for SELinux relabeling.
-- Image references in the Dockerfile use fully qualified names (e.g. `docker.io/library/...`) to avoid ambiguous registry prompts.
-- If `./data` is not writable: `chmod -R a+rwX ./data`
+- [Walkthrough and screenshot reproduction](docs/WALKTHROUGH.md)
+- [Deployment, configuration and container builds](docs/DEPLOYMENT.md)
+- [Upgrade and rollback](docs/UPGRADE.md)
+- [Private recovery](docs/RECOVERY.md) and [security](docs/SECURITY.md)
+- [Remediation](docs/LIFECYCLE.md), [evidence](docs/EVIDENCE.md) and [reports](docs/REPORTS.md)
+- [Themes, port hints and phase-guide customization](docs/CUSTOMIZATION.md)
+- [Changelog](CHANGELOG.md) and [implementation roadmap](ROADMAP.md)
