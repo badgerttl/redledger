@@ -120,3 +120,12 @@ operator action following the private backup and restored-copy upgrade procedure
 
 The UI branch is ready for visual review. Backend behavior and database schema
 are unchanged. These checks are not a comprehensive accessibility certification.
+
+## Visual redaction refinement
+
+- [x] Draw multiple areas directly on the image; move and resize without entering coordinates.
+- [x] Provide touch and keyboard input, undo, area removal and unsaved-change protection.
+- [x] Preserve originals and verify saved pixels against scaled visual selections.
+- [x] Match EXIF-oriented image coordinates; regression covers original retention.
+- [x] Production build, 40 backend tests and eight browser suites pass; desktop/mobile
+  review includes scaled coordinates, corner resizing, touch input and exact saved pixels.

@@ -65,3 +65,12 @@
   while retaining existing workflows and dedicated views.
 - Added a design acceptance matrix for both modes and viewport sizes, accent contrast,
   enlarged text, keyboard navigation and visible loading/empty/error states.
+
+### Visual evidence redaction
+
+- Replace manual pixel coordinates with direct drawing, moving and corner resizing.
+  Support multiple areas, touch input, undo/removal and keyboard adjustments.
+- Protect unsaved selections and keep the original evidence unchanged. Saved PNGs
+  contain solid black pixels in the selected regions.
+- Align redaction coordinates with EXIF-oriented image display, covered by a
+  synthetic regression alongside exact pixel checks at desktop/mobile widths.
