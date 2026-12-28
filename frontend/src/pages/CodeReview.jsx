@@ -1152,7 +1152,7 @@ export default function CodeReview() {
             Code Review
           </h1>
           <p className="mt-0.5 text-sm text-text-muted">
-            {activeTab === 'semgrep' ? 'Run local baseline source checks and review imported Semgrep results.' : 'Analyze code for vulnerabilities and exploitation paths using your local LLM.'}
+            {activeTab === 'semgrep' ? 'Run local source checks and review imported Semgrep results.' : 'Analyze code for vulnerabilities and exploitation paths using your local LLM.'}
           </p>
         </div>
         {doneResults.length > 0 && (

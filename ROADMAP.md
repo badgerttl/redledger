@@ -153,3 +153,18 @@ are unchanged. These checks are not a comprehensive accessibility certification.
 - [x] Enable Semgrep on the synthetic test instance at port 8765; retain Ollama.
 
 Coverage and operational limits are documented in [SEMGREP.md](docs/SEMGREP.md).
+
+## Semgrep profiles, settings and coverage
+
+- [x] Make official `p/default` the default profile; offer explicit `auto` and
+  cached bundled fallback. Never silently substitute narrower rules.
+- [x] Expose rule refresh, directory scope and resource settings in the UI.
+- [x] Bundle a pinned, attributed 103-rule offline fallback.
+- [x] Prove additional SQL/SSRF/traversal/command/XSS detection on synthetic JS/TS.
+- [x] Show actual rule execution, skip explanations and bounded affected-path lists.
+- [x] Preserve older results and mark missing historical diagnostics explicitly.
+- [x] Official default/auto scans pass through FastAPI on synthetic source (1,074
+  configured rules; 342 applicable Python checks). All 70 backend tests and ten
+  browser suites pass, as do AMD64 container restart/recovery checks.
+- [x] Official profiles cached and configurable settings enabled on port 8765;
+  Ollama retained. No user-uploaded repository was scanned during validation.
