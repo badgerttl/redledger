@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { FolderUp, Loader2, RefreshCw, ScanLine, Square } from 'lucide-react';
+import { FolderUp, Loader2, RefreshCw, ScanLine, Square, Trash2 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
+import toast from 'react-hot-toast';
 import api from '../api/client';
 import { useAuth } from './AuthGate';
 
@@ -197,6 +199,29 @@ export default function SemgrepScanner({ engagementId, onCompleted }) {
     finally { if (!requestSignal.current?.aborted) setRefreshingRules(false); }
   };
 
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const historyButton = useRef(null);
+  const removeHistory = async () => {
+    const { id } = pendingDelete;
+    const signal = requestSignal.current;
+    setPendingDelete(null);
+    setDeleting(true);
+    setActionError('');
+    try {
+      const response = await api.delete(root + '/scans' + (id ? '/' + id : ''), { signal });
+      if (signal.aborted) return;
+      setScans(previous => previous.filter(scan => id ? scan.id !== id : ACTIVE.has(scan.status)));
+      toast.success(id ? 'History entry deleted' : `Deleted ${response.data.deleted} history entries`);
+      historyButton.current?.focus();
+      await refreshHistory.current?.();
+    } catch (error) {
+      if (!signal.aborted) setActionError(error.message || 'Could not delete scan history');
+    } finally {
+      if (!signal.aborted) setDeleting(false);
+    }
+  };
+
   const cancel = async scan => {
     const signal = requestSignal.current;
     setCancelling(scan.id); setActionError('');
@@ -256,13 +281,22 @@ export default function SemgrepScanner({ engagementId, onCompleted }) {
       </details>
     </div>
     <div className="border-t border-border">
-      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"><h3 className="section-heading">Scan history</h3><button type="button" className="btn-ghost text-xs inline-flex items-center gap-1.5" onClick={() => refreshHistory.current?.()} aria-label="Refresh scan history"><RefreshCw className="w-3.5 h-3.5" />Refresh</button></div>
+      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"><h3 className="section-heading">Scan history</h3>
+        {isAdmin && scans.some(scan => !ACTIVE.has(scan.status)) &&
+          <button type="button" className="btn-ghost text-xs ml-auto text-sev-critical" disabled={deleting}
+            onClick={() => setPendingDelete({})}>Clear finished history</button>}
+        <button ref={historyButton} type="button" className="btn-ghost text-xs inline-flex items-center gap-1.5" onClick={() => refreshHistory.current?.()} aria-label="Refresh scan history"><RefreshCw className="w-3.5 h-3.5" />Refresh</button></div>
       {historyError && <p role="alert" className="px-4 pb-3 text-sm text-sev-critical">Could not refresh scan history: {historyError}. Retrying automatically; you can also use Refresh.</p>}
       {loading && <p role="status" className="px-4 pb-4 flex items-center gap-2 text-sm text-text-muted"><Loader2 className="w-4 h-4 animate-spin" />Loading scan history…</p>}
-      {!loading && !historyError && !scans.length && <p className="px-4 pb-4 text-sm text-text-muted">No Semgrep scans have run for this engagement.</p>}
+      {!loading && !historyError && !scans.length && <p className="px-4 pb-4 text-sm text-text-muted">No Semgrep history for this engagement.</p>}
       <ol className="divide-y divide-border" aria-label="Semgrep scan history">
         {scans.map(scan => <li key={scan.id} className="px-4 py-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2 min-w-0"><span className="text-sm font-medium break-all">{scan.repository}</span><span className={`text-xs rounded border border-border px-2 py-0.5 ${scan.status === 'partial' || scan.status === 'failed' || scan.status === 'interrupted' ? 'text-sev-high' : 'text-text-secondary'}`}>{scan.status}</span>{ACTIVE.has(scan.status) && <Loader2 aria-label="Scan in progress" className="w-3.5 h-3.5 animate-spin text-text-muted" />}</div>
+            {isAdmin && !ACTIVE.has(scan.status) &&
+              <button type="button" className="btn-ghost text-xs inline-flex items-center gap-1.5" disabled={deleting}
+                aria-label={`Delete history entry ${scan.id} for ${scan.repository}`} onClick={() => setPendingDelete(scan)}>
+                <Trash2 className="w-3.5 h-3.5" />Delete
+              </button>}
             {isAdmin && ACTIVE.has(scan.status) && <button type="button" className="btn-secondary text-xs inline-flex items-center gap-1.5" disabled={cancelling !== null} onClick={() => cancel(scan)} aria-label={`Cancel scan ${scan.id}`}><Square className="w-3 h-3" />{cancelling === scan.id ? 'Cancelling…' : 'Cancel scan'}</button>}
           </div>
           <p className="text-xs text-text-muted leading-relaxed">{scan.findings_count ?? 0} results · {scan.scanned_files ?? 0} files scanned · {scan.skipped_files ?? 0} skipped{scan.error_count ? ` · ${scan.error_count} errors` : ''}<br />Created {dateLabel(scan.created_at)}{scan.finished_at ? ` · Finished ${dateLabel(scan.finished_at)}` : ''}</p>
@@ -272,5 +306,11 @@ export default function SemgrepScanner({ engagementId, onCompleted }) {
         </li>)}
       </ol>
     </div>
+    <ConfirmDialog open={!!pendingDelete}
+      title={pendingDelete?.id ? 'Delete history entry?' : 'Clear finished history?'}
+      message={pendingDelete?.id
+        ? `Permanently delete the history entry for ${pendingDelete.repository} from ${dateLabel(pendingDelete.created_at)}? Results and uploaded files will be kept.`
+        : 'Permanently delete all finished Semgrep history for this engagement, including older entries outside this list? Active scans, results and uploaded files will be kept.'}
+      onCancel={() => setPendingDelete(null)} onConfirm={removeHistory} />
   </section>;
 }

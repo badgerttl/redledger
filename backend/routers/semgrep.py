@@ -181,3 +181,29 @@ async def cancel_scan(engagement_id: int, scan_id: int, request: Request, db: Se
         if task:
             task.cancel()
     return _scan_dict(row)
+
+
+FINISHED_STATUSES = ('completed', 'partial', 'failed', 'cancelled', 'interrupted')
+
+
+@router.delete('/engagements/{engagement_id}/semgrep/scans/{scan_id}', status_code=204)
+def delete_scan_history_entry(engagement_id: int, scan_id: int, request: Request, db: Session = Depends(get_db)):
+    if not request.state.is_admin:
+        raise HTTPException(403, 'Administrator access required')
+    removed = db.query(SemgrepScan).filter_by(engagement_id=engagement_id, id=scan_id).filter(
+        SemgrepScan.status.in_(FINISHED_STATUSES)
+    ).delete(synchronize_session=False)
+    if not removed:
+        raise HTTPException(409, 'Only finished history entries can be deleted. Refresh history and try again.')
+    db.commit()
+
+
+@router.delete('/engagements/{engagement_id}/semgrep/scans')
+def clear_finished_history(engagement_id: int, request: Request, db: Session = Depends(get_db)):
+    if not request.state.is_admin:
+        raise HTTPException(403, 'Administrator access required')
+    removed = db.query(SemgrepScan).filter_by(engagement_id=engagement_id).filter(
+        SemgrepScan.status.in_(FINISHED_STATUSES)
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {'deleted': removed}
