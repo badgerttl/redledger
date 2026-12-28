@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, text
 from sqlalchemy.orm import Session
-from PIL import Image, ImageDraw, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 from backend.database import get_db
 from backend.models import Screenshot, Asset, Finding
@@ -240,8 +240,10 @@ def redact_evidence(screenshot_id: int, body: Redaction, db: Session = Depends(g
                 raise HTTPException(413, "Image exceeds 40 million pixels")
             if getattr(image, 'n_frames', 1) > 1:
                 raise HTTPException(422, "Animated evidence must be converted to a reviewed static image before redaction")
-            pixels = Image.new('RGB', image.size)
-            pixels.paste(image.convert('RGB'))
+            # Match browser display coordinates for EXIF-rotated photographs.
+            oriented = ImageOps.exif_transpose(image)
+            pixels = Image.new('RGB', oriented.size)
+            pixels.paste(oriented.convert('RGB'))
             drawing = ImageDraw.Draw(pixels)
             for x, y, width, height in body.rectangles:
                 if min(x, y) < 0 or min(width, height) < 1 or x + width > pixels.width or y + height > pixels.height:

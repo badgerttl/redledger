@@ -91,3 +91,24 @@ def test_legacy_attachment_original_survives_asset_and_finding_deletion():
         assert bad.status_code == 415
         date = client.post(f'/api/engagements/{eid}/evidence', files={'file': ('synthetic.png', image_bytes(), 'image/png')}, data={'captured_at': 'invalid'})
         assert date.status_code == 422
+
+
+def test_visual_redaction_uses_display_orientation_and_preserves_original():
+    with TestClient(app) as client:
+        eid = client.post('/api/engagements', json={'name': 'Synthetic oriented evidence'}).json()['id']
+        source = Image.new('RGB', (40, 30), color='white')
+        exif = Image.Exif()
+        exif[274] = 6  # Browser displays this as 30 x 40 (90 degrees clockwise).
+        output = io.BytesIO()
+        source.save(output, format='JPEG', exif=exif)
+        data = output.getvalue()
+        original = client.post(f'/api/engagements/{eid}/evidence', files={'file': ('oriented.jpg', data, 'image/jpeg')}).json()['id']
+        response = client.post(f'/api/screenshots/{original}/redactions', json={'rectangles': [[0, 30, 10, 10]]})
+        assert response.status_code == 201, response.text
+        derived = client.get(f'/api/screenshots/{response.json()["id"]}/file').content
+        with Image.open(io.BytesIO(derived)) as image:
+            assert image.size == (30, 40)
+            assert image.getpixel((5, 35)) == (0, 0, 0)
+            assert image.getpixel((20, 20)) == (255, 255, 255)
+            assert not image.getexif()
+        assert client.get(f'/api/screenshots/{original}/file').content == data
