@@ -3,7 +3,7 @@ from sqlalchemy import text
 from backend.database import ensure_sqlite_schema
 from backend.security import migrate_credentials
 
-CURRENT_VERSION = 5
+CURRENT_VERSION = 6
 
 
 def preflight(engine):
@@ -61,3 +61,8 @@ def migrate(engine):
     quarantine_orphan_references(engine)
     with engine.begin() as connection:
         connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (5, 'quarantine legacy orphan references without discarding data')"))
+
+    from backend.models import SemgrepScan
+    SemgrepScan.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (6, 'durable local Semgrep scan history')"))

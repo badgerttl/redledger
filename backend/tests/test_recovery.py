@@ -14,7 +14,7 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
     import uuid
     from PIL import Image
     from fastapi.testclient import TestClient as AnonymousClient
-    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory
+    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory, SemgrepScan
     with TestClient(app) as client:
         with SessionLocal() as db:
             eng = Engagement(name="Synthetic recovery fixture")
@@ -23,7 +23,7 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
             finding = Finding(engagement_id=eng.id, title="Synthetic retention", remediation_owner="Synthetic recovery owner", due_date="2027-01-14", retest_result="passed")
             db.add(finding)
             db.flush()
-            db.add_all([FindingHistory(finding_id=finding.id, changes_json='{"status":{"before":"reported","after":"remediated"}}'), EngagementNote(engagement_id=eng.id, body="Synthetic engagement note"),
+            db.add_all([SemgrepScan(engagement_id=eng.id, repository="synthetic-recovery-repo", status="completed", source_sha256="a" * 64), FindingHistory(finding_id=finding.id, changes_json='{"status":{"before":"reported","after":"remediated"}}'), EngagementNote(engagement_id=eng.id, body="Synthetic engagement note"),
                         FindingNote(finding_id=finding.id, body="Synthetic finding note"),
                         ChatMessage(context_type="engagement", context_id=eng.id, role="user", content="Synthetic chat"),
                         Setting(key="synthetic-retention", value="Synthetic setting")])
