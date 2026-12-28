@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import api from '../api/client';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -15,6 +15,15 @@ export default function RemediationDiscussion({ engagementId, resultId }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [clear, setClear] = useState(false);
+  const modelInput = useRef(null);
+  const questionInput = useRef(null);
+  const consentInput = useRef(null);
+  const sendHintId = useId();
+  const sendHint = !model ? 'Select a model to continue.'
+    : !question.trim() ? 'Enter your question to continue.'
+    : !preview ? 'Send question will prepare a context preview for your confirmation.'
+    : !consent ? 'Review the context and confirm sharing, then send your question.'
+    : 'Ready to send to the selected provider.';
   const root = '/engagements/' + engagementId + '/semgrep/' + resultId + '/remediation';
   useEffect(() => {
     if (!open) return;
@@ -39,7 +48,21 @@ export default function RemediationDiscussion({ engagementId, resultId }) {
     })();
     return () => controller.abort();
   }, [open, root]);
+  const loadPreview = async () => {
+    setBusy(true); setError(''); setConsent(false); setPreview(null);
+    try {
+      const response = await api.post(root + '/context', { repository: repository || null });
+      setPreview(response.data);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
   const submit = async removing => {
+    if (!removing) {
+      if (!model) { modelInput.current?.focus(); return; }
+      if (!question.trim()) { questionInput.current?.focus(); return; }
+      if (!preview) { await loadPreview(); return; }
+      if (!consent) { consentInput.current?.focus(); return; }
+    }
     setClear(false); setBusy(true); setError('');
     try {
       const result = removing ? await api.delete(root) : await api.post(root, { model, question, repository: repository || null, consent, revision: state.revision, context_revision: preview?.context_revision });
@@ -52,7 +75,7 @@ export default function RemediationDiscussion({ engagementId, resultId }) {
       {open ? 'Close discussion' : 'Discuss finding with AI'}
     </button>
     {open && <section aria-label="Remediation discussion" className="surface-muted rounded-lg p-3 text-sm space-y-3 break-words">
-      {error && <p role="alert" className="text-sev-critical">{error}</p>}
+      {error && !state && <p role="alert" className="text-sev-critical">{error}</p>}
       {!state && !error && <p role="status">Loading discussion…</p>}
       {state && <>
         <p className="font-medium">Investigate this finding</p>
@@ -60,19 +83,15 @@ export default function RemediationDiscussion({ engagementId, resultId }) {
         {state.history.map((entry,i) => <div key={i} className="whitespace-pre-wrap [overflow-wrap:anywhere]"><strong>{entry.role === 'user' ? 'Question' : 'AI reply'}</strong><p>{entry.content}</p>{!!entry.lookups?.length && <details className="text-xs text-text-muted"><summary>Repository lookups ({entry.lookups.length})</summary><pre className="whitespace-pre-wrap">{JSON.stringify(entry.lookups, null, 2)}</pre></details>}</div>)}
         {!!state.history.length && <button className="btn-ghost text-xs" disabled={busy} onClick={() => setClear(true)}>Clear discussion</button>}
         {!state.enabled ? <p>AI sharing is disabled or unconfigured.</p> : <fieldset disabled={busy} className="min-w-0 space-y-2">
-          <label className="block">Model<select className="input" value={model} onChange={e => { setModel(e.target.value); setConsent(false); }}>
+          <label className="block">Model<select ref={modelInput} className="input" value={model} onChange={e => { setModel(e.target.value); setConsent(false); }}>
             <option value="">Select a model</option>{models.map(m => <option key={m.id} value={m.id}>{m.id}</option>)}
           </select></label>
           <label className="block">Repository<select className="input" value={repository} onChange={e => { setRepository(e.target.value); setPreview(null); setConsent(false); }}>
             <option value="">Finding only</option>{repositories.map(repo => <option key={repo.name} value={repo.name}>{repo.name}</option>)}
           </select></label>
           <p className="text-xs text-text-muted">Choose the uploaded repository matching this scan. Current uploaded source may differ from the original scan. Shared repository access requires an administrator.</p>
-          <label className="block">Your question<textarea className="input min-h-24" value={question} maxLength={8000} placeholder="Which endpoint reaches this code, and how is the route registered?" onChange={e => { setQuestion(e.target.value); setConsent(false); }} /></label>
-          <button className="btn-secondary" onClick={async () => {
-            setBusy(true); setError(''); setConsent(false); setPreview(null);
-            try { const response = await api.post(root + '/context', { repository: repository || null }); setPreview(response.data); }
-            catch (e) { setError(e.message); } finally { setBusy(false); }
-          }}>Preview context</button>
+          <label className="block">Your question<textarea ref={questionInput} className="input min-h-24" value={question} maxLength={8000} placeholder="Which endpoint reaches this code, and how is the route registered?" onChange={e => { setQuestion(e.target.value); setConsent(false); }} /></label>
+          <button type="button" className="btn-secondary" onClick={loadPreview}>Preview context</button>
           {preview && <>
             <details className="text-xs"><summary className="cursor-pointer">Initial messages sent to the provider</summary>
               {[state.system, preview.context, ...state.history.slice(-6).map(m => m.content), question].map((text,i) => <p key={i} className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>)}
@@ -82,9 +101,11 @@ export default function RemediationDiscussion({ engagementId, resultId }) {
               <pre className="max-h-60 overflow-auto whitespace-pre-wrap">{preview.files.join('\n')}</pre>
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap">{preview.excluded.map(item => item.path + ': ' + item.reason).join('\n')}</pre>
             </details>}
-            <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />Share this finding, question, up to three previous exchanges{preview.repository_access ? ', its source file and folder structure, and allow on-demand reads of the listed repository files' : ''} with the selected provider. Cloud models may send these off-site. Replies may quote source and are visible to engagement members.</label>
+            <label className="flex items-start gap-2 text-xs"><input ref={consentInput} type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />Share this finding, question, up to three previous exchanges{preview.repository_access ? ', its source file and folder structure, and allow on-demand reads of the listed repository files' : ''} with the selected provider. Cloud models may send these off-site. Replies may quote source and are visible to engagement members.</label>
           </>}
-          <button className="btn-primary" disabled={!model || !question.trim() || !consent || !preview} onClick={() => submit(false)}>{busy ? 'Working…' : 'Send question'}</button>
+          {error && <p role="alert" className="text-sev-critical">{error}</p>}
+          <p id={sendHintId} role="status" className="text-xs text-text-muted">{busy ? 'Working… Please wait.' : sendHint}</p>
+          <button type="button" className="btn-primary" disabled={busy} aria-describedby={sendHintId} onClick={() => submit(false)}>{busy ? 'Working…' : 'Send question'}</button>
         </fieldset>}
       </>}
       <ConfirmDialog open={clear} title="Clear discussion?" message="Remove these messages for all engagement members? The review result will be retained." onCancel={() => setClear(false)} onConfirm={() => submit(true)} />

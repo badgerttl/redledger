@@ -111,8 +111,11 @@ also removes these details.
 
 Expand a result and choose **Discuss finding with AI**. Type any question, such as
 “Which endpoint reaches this handler, and where is it registered?” Select a model
-and, optionally, the matching uploaded repository. Choose **Preview context**,
-review the outgoing context and confirm sharing before sending.
+and, optionally, the matching uploaded repository. Click **Send question** to
+prepare the context preview (or use **Preview context**). Review the outgoing
+context, confirm sharing, then click **Send question** again. The hint beside
+the button explains any missing step. Editing the question or model requires
+renewed sharing confirmation; no request is sent to the provider without it.
 
 The initial message contains the finding location and text, a line-numbered
 excerpt around the issue (up to 250 lines / 24,000 characters), and repository

@@ -202,3 +202,11 @@ the repository-aware discussion below.
 Limitations: tool support and answer quality depend on the configured model.
 Uploaded source may differ from the scanned revision. File exclusions and lookup
 budgets are disclosed in the UI and [SEMGREP.md](docs/SEMGREP.md).
+
+## Finding chat send-button correction
+
+- [x] Reproduce Send staying disabled after selecting a model and typing a question.
+- [x] Make Send open the context preview and explain missing confirmation instead
+  of silently disabling the action; focus missing model/question/consent controls.
+- [x] Preserve explicit sharing consent and drafts after provider errors.
+- [x] Verify the workflow at 390px and 1440px with a synthetic browser regression.

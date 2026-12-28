@@ -117,3 +117,7 @@
   repository search/read tools for tracing routes, callers and related files.
 - Add explicit context previews, source-change detection, lookup history and
   administrator-scoped repository sharing. Preserve existing discussions.
+
+- Fix the finding chat Send button silently staying disabled behind preview and
+  sharing prerequisites. Send now opens the preview and displays the missing
+  step, with keyboard focus for required controls and errors beside the button.
