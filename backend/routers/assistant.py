@@ -18,6 +18,8 @@ META_TIMEOUT = httpx.Timeout(12.0, connect=4.0)
 
 
 def _llm_base_url() -> str | None:
+    if os.environ.get("REDLEDGER_AI_ENABLED", "").lower() != "true":
+        return None
     raw = os.environ.get("LLM_PROXY_URL", "").strip()
     if not raw:
         return None
@@ -187,8 +189,7 @@ async def chat_completions(body: ChatRequest):
     if not base:
         raise HTTPException(
             503,
-            "LLM_PROXY_URL is not set. Example: http://127.0.0.1:11434 (Ollama) or http://127.0.0.1:1234 (LM Studio). "
-            "In Docker, use http://host.docker.internal:11434 to reach the host.",
+            "AI sharing is disabled or unconfigured. Enable REDLEDGER_AI_ENABLED=true and configure LLM_PROXY_URL after reviewing data-sharing settings.",
         )
 
     upstream = f"{base}/v1/chat/completions"

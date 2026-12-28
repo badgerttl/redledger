@@ -210,3 +210,30 @@ python -m pytest backend/tests -q
 See [ROADMAP.md](ROADMAP.md) for phased acceptance criteria and current status.
 The legacy engagement ZIP export is not yet a complete recovery backup; in
 particular it does not preserve new report revisions. Phase 1 remains in progress.
+
+
+Private full recovery backups are now available through
+[`python -m backend.recovery`](docs/RECOVERY.md). These are separate from the
+legacy engagement transfer ZIP in Settings. The recovery command preserves every
+SQLite table and DATA_DIR file and restores only into a new directory. Stop the
+application during capture; protect archives as sensitive recovery material.
+
+AI network requests now require **both** `REDLEDGER_AI_ENABLED=true` and
+`LLM_PROXY_URL`. Enabling this permits selected messages, context and submitted
+source files to reach that configured provider. Existing provider configuration
+alone no longer enables data sharing. Turn off the flag to prevent new requests.
+CORS defaults to `http://localhost:8000` and `http://127.0.0.1:8000`; set
+`REDLEDGER_CORS_ORIGINS` to explicit comma-separated trusted origins when needed.
+These controls do not replace the authentication work still pending in Phase 1.
+
+Browser checks require a disposable application data directory and Playwright:
+
+```sh
+DATA_DIR=/tmp/redledger-synthetic uvicorn backend.main:app --host 127.0.0.1 --port 8765
+# In another terminal, with Playwright installed and frontend built:
+REDLEDGER_SYNTHETIC_TESTS=1 node frontend/tests/report-browser.cjs
+```
+
+The browser fixture creates synthetic engagements. Never point it at an existing
+engagement database. The suite covers exclusion previews, zero-finding reports
+and findings-load failures at desktop and narrow viewport sizes.
