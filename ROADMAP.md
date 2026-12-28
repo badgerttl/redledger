@@ -182,5 +182,23 @@ Coverage and operational limits are documented in [SEMGREP.md](docs/SEMGREP.md).
 - [x] Verify API scoping, provider consent and migration using synthetic fixtures.
 - [x] Check filtering and guided replies at 390px and 1440px with a mock provider.
 
-Legacy error details cannot be reconstructed. AI assistance is restricted to
-guided remediation and excludes repository access and exploit generation.
+Legacy error details cannot be reconstructed. Guided questions are superseded by
+the repository-aware discussion below.
+
+## Free-form finding investigation
+
+- [x] Replace the question selector with an open-ended question and follow-up box.
+- [x] Start with the finding, affected source excerpt and repository folder paths.
+- [x] Allow read-only, on-demand searches and file reads to trace related code.
+- [x] Preview source sharing, require per-turn consent and reject changed source.
+- [x] Preserve engagement authorization and administrator-only repository access.
+- [x] Prove cross-file route tracing, symlink isolation and provider-failure retention
+  through FastAPI with synthetic repositories and a mock provider.
+- [x] Validate responsive chat controls at 390px and 1440px, including consent
+  reset, provider-failure retry and repository lookup history.
+- [x] Run all 75 backend tests and all 11 browser suites with synthetic fixtures;
+  production frontend build passes.
+
+Limitations: tool support and answer quality depend on the configured model.
+Uploaded source may differ from the scanned revision. File exclusions and lookup
+budgets are disclosed in the UI and [SEMGREP.md](docs/SEMGREP.md).

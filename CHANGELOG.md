@@ -109,3 +109,11 @@
 - Added searchable diagnostic categories and locations to new scan history.
 - Added per-result remediation discussions with a message preview, model choice
   and consent before every request. Migration 8 preserves existing results.
+
+### Free-form finding investigation
+
+- Replace fixed questions with free-form chat and follow-ups for each Semgrep result.
+- Start with the finding, affected source excerpt and folder paths; provide read-only
+  repository search/read tools for tracing routes, callers and related files.
+- Add explicit context previews, source-change detection, lookup history and
+  administrator-scoped repository sharing. Preserve existing discussions.
