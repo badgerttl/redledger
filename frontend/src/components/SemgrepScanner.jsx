@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FolderUp, Loader2, RefreshCw, ScanLine, Square, Trash2 } from 'lucide-react';
+import ScanErrors from './ScanErrors';
 import ConfirmDialog from './ConfirmDialog';
 import toast from 'react-hot-toast';
 import api from '../api/client';
@@ -301,6 +302,7 @@ export default function SemgrepScanner({ engagementId, onCompleted }) {
           </div>
           <p className="text-xs text-text-muted leading-relaxed">{scan.findings_count ?? 0} results · {scan.scanned_files ?? 0} files scanned · {scan.skipped_files ?? 0} skipped{scan.error_count ? ` · ${scan.error_count} errors` : ''}<br />Created {dateLabel(scan.created_at)}{scan.finished_at ? ` · Finished ${dateLabel(scan.finished_at)}` : ''}</p>
           {scan.error_message && <p className="text-sm text-sev-high whitespace-pre-wrap">{scan.error_message}</p>}
+          <ScanErrors scan={scan} root={root} />
           <ScanCoverage scan={scan} />
           {scan.settings && <details className="text-xs text-text-muted"><summary className="cursor-pointer">Recorded scan settings</summary><dl className="mt-2 space-y-1">{SETTING_FIELDS.map(([key, label, , , divisor]) => <div key={key} className="flex flex-wrap justify-between gap-2"><dt>{label}</dt><dd>{Number.isFinite(scan.settings[key]) ? scan.settings[key] / divisor : 'Not recorded'}</dd></div>)}<div><dt>Hidden directories</dt><dd>{scan.settings.include_hidden_directories ? 'Included' : 'Excluded'}</dd></div><div><dt>Excluded directories</dt><dd className="break-words">{Array.isArray(scan.settings.excluded_directories) ? scan.settings.excluded_directories.join(', ') : 'Not recorded'}</dd></div></dl></details>}
         </li>)}

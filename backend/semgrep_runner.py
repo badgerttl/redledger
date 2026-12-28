@@ -14,6 +14,7 @@ import yaml
 from backend.database import SessionLocal
 from backend.models import SemgrepScan, SemgrepResult
 from backend.semgrep_settings import ScanSettings
+from backend.scan_diagnostics import summarize_errors
 from backend import semgrep_profiles
 
 RULES = Path(__file__).parent / 'semgrep_rules' / 'baseline.yml'
@@ -186,6 +187,10 @@ def store_results(scan_id, payload, source_hash, skipped, omitted=0, diagnostics
         job.scanned_files = len(payload.get('paths', {}).get('scanned', []))
         job.skipped_files = skipped if diagnostics is not None else skipped + len(engine_skips)
         job.error_count = len(errors)
+        if errors:
+            coverage = json.loads(job.coverage_json or '{}')
+            coverage['diagnostics'] = summarize_errors(errors, diagnostics['copied'] if diagnostics else [])
+            job.coverage_json = json.dumps(coverage)
         job.status = 'partial' if errors or omitted or not job.scanned_files else 'completed'
         job.error_message = (f'{omitted} supported source files exceeded scan limits; results are partial.' if omitted else f'Semgrep reported {len(errors)} parsing or scan errors; review partial results.' if errors else
                              'No files were analyzed. This is not a clean scan.' if not job.scanned_files else '')

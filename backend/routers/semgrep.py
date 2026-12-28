@@ -104,8 +104,10 @@ def _scan_dict(row):
     result = {column.name: (getattr(row, column.name).isoformat() if isinstance(getattr(row, column.name), datetime)
                           else getattr(row, column.name)) for column in row.__table__.columns}
     coverage = result.pop('coverage_json', '')
-    result.update(json.loads(coverage) if coverage else {'skipped_reasons': {}, 'skipped_details': [], 'skipped_details_truncated': False})
-    result['coverage_available'] = bool(coverage)
+    data = json.loads(coverage) if coverage else {}
+    result['has_diagnostics'] = bool(data.pop('diagnostics', None))
+    result.update(data if coverage else {'skipped_reasons': {}, 'skipped_details': [], 'skipped_details_truncated': False})
+    result['coverage_available'] = 'skipped_reasons' in data
     settings = result.pop('settings_json', '')
     result['settings'] = json.loads(settings) if settings else None
     return result
@@ -207,3 +209,11 @@ def clear_finished_history(engagement_id: int, request: Request, db: Session = D
     ).delete(synchronize_session=False)
     db.commit()
     return {'deleted': removed}
+
+
+@router.get('/engagements/{engagement_id}/semgrep/scans/{scan_id}/diagnostics')
+def scan_diagnostics(engagement_id: int, scan_id: int, db: Session = Depends(get_db)):
+    row = db.query(SemgrepScan).filter_by(id=scan_id, engagement_id=engagement_id).first()
+    if not row:
+        raise HTTPException(404, 'History entry not found')
+    return json.loads(row.coverage_json or '{}').get('diagnostics')
