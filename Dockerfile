@@ -22,6 +22,9 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources && \
     rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements*.lock ./backend/
+RUN python -m venv /opt/semgrep && \
+    /opt/semgrep/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes -r backend/requirements-semgrep.lock && \
+    /opt/semgrep/bin/pip check
 RUN pip install --no-cache-dir --require-hashes -r backend/requirements-build.lock && \
     pip install --no-cache-dir --no-build-isolation --require-hashes -r backend/requirements.lock && \
     pip check
@@ -35,7 +38,10 @@ ENV DATA_DIR=/app/data \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/app/data \
-    XDG_CACHE_HOME=/tmp/redledger-cache
+    XDG_CACHE_HOME=/tmp/redledger-cache \
+    REDLEDGER_SEMGREP_BINARY=/opt/semgrep/bin/semgrep \
+    SEMGREP_SEND_METRICS=off \
+    SEMGREP_ENABLE_VERSION_CHECK=0
 RUN groupadd --gid 10001 redledger && \
     useradd --uid 10001 --gid 10001 --no-create-home --home-dir /app/data redledger && \
     mkdir -p /app/data && chown 10001:10001 /app/data && chmod 700 /app/data && \
