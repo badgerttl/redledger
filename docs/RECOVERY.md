@@ -46,3 +46,22 @@ it contains secrets. Its incomplete record coverage remains tracked in ROADMAP.
 Externally injected encryption/session keys are not stored in DATA_DIR and must
 be recovered from the external secret manager. Restore preserves all tables,
 including accounts and memberships; revoke old sessions after disaster recovery.
+
+## Legacy orphan records
+
+Migration 5 preserves records whose asset or chat context no longer exists in
+`retention_quarantine`. This prevents a later SQLite ID reuse from exposing old
+chat, notes, or credential associations to a different engagement. Original
+table names, keys, complete row values, reasons and timestamps are retained;
+ambiguous live associations are removed or detached in the same transaction.
+Evidence files and retained credential, finding and tool-output content are not
+deleted. Startup logs only the count quarantined, never record contents.
+
+The quarantine has no ordinary API/export surface. A complete private recovery
+backup includes it automatically. Administrators should inspect a private
+restored copy and establish original ownership from independent records before
+manually restoring a relationship; do not assign records solely because an ID
+now exists. This migration cannot reliably recognize IDs that were already
+reused before the upgrade. It does not guess ownership or silently discard those
+historical records. Existing databases should be privately backed up before
+upgrade, as described above.

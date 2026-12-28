@@ -2,15 +2,16 @@ import csv
 import io
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Literal
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, selectinload, object_session
 
 from backend.database import get_db
-from backend.models import Finding, Engagement, Asset, Tag, ToolOutput
+from backend.models import Finding, Engagement, Asset, Tag, ToolOutput, FindingHistory, Screenshot
 
 router = APIRouter(tags=["findings"])
 
@@ -25,7 +26,46 @@ def list_finding_templates():
         return json.load(f)
 
 
-class FindingCreate(BaseModel):
+LIFECYCLE_FIELDS = ("status", "remediation_owner", "due_date", "ticket_reference", "disposition", "retest_date", "retest_result", "verification_notes", "verification_evidence_json")
+
+
+class LifecycleFields(BaseModel):
+    remediation_owner: str = ""
+    due_date: str = ""
+    ticket_reference: str = ""
+    disposition: Literal["open", "accepted_risk", "false_positive", "duplicate"] = "open"
+    retest_date: str = ""
+    retest_result: Literal["pending", "passed", "failed", "inconclusive"] = "pending"
+    verification_notes: str = ""
+    verification_evidence_ids: list[int] = []
+
+    @field_validator("due_date", "retest_date")
+    @classmethod
+    def valid_date(cls, value):
+        if value and date.fromisoformat(value).isoformat() != value:
+            raise ValueError("Use an ISO date: YYYY-MM-DD")
+        return value
+
+
+def lifecycle_data(data, engagement_id, db):
+    ids = data.pop("verification_evidence_ids", None)
+    if ids is not None:
+        from backend.authorization import resource_engagement
+        for evidence_id in ids:
+            if resource_engagement(db, Screenshot, evidence_id) != engagement_id:
+                raise HTTPException(422, "Verification evidence belongs to another engagement")
+        data["verification_evidence_json"] = json.dumps(sorted(set(ids)))
+    return data
+
+
+def record_history(db, finding, before):
+    changes = {key: {"before": before.get(key), "after": getattr(finding, key)}
+               for key in LIFECYCLE_FIELDS if before.get(key) != getattr(finding, key)}
+    if changes:
+        db.add(FindingHistory(finding_id=finding.id, actor_id=db.info.get("user_id"), changes_json=json.dumps(changes)))
+
+
+class FindingCreate(LifecycleFields):
     title: str
     description: str = ""
     impact: str = ""
@@ -47,7 +87,7 @@ class FindingCreate(BaseModel):
         return v
 
 
-class FindingUpdate(BaseModel):
+class FindingUpdate(LifecycleFields):
     title: Optional[str] = None
     description: Optional[str] = None
     impact: Optional[str] = None
@@ -71,6 +111,8 @@ class FindingUpdate(BaseModel):
 
 
 def _serialize(f: Finding) -> dict:
+    from backend.routers.screenshots import finding_evidence
+    evidence = finding_evidence(object_session(f), f.id)
     return {
         "id": f.id,
         "engagement_id": f.engagement_id,
@@ -84,9 +126,11 @@ def _serialize(f: Finding) -> dict:
         "cvss_vector": f.cvss_vector,
         "status": f.status,
         "phase": f.phase,
+        **{key: getattr(f, key) for key in LIFECYCLE_FIELDS if key != "verification_evidence_json"},
+        "verification_evidence_ids": json.loads(f.verification_evidence_json or "[]"),
         "affected_assets": [{"id": a.id, "name": a.name, "target": a.target} for a in f.affected_assets],
         "linked_tool_outputs": [{"id": t.id, "tool_name": t.tool_name} for t in f.linked_tool_outputs],
-        "screenshots": [{"id": s.id, "filename": s.filename, "caption": s.caption} for s in f.screenshots],
+        "screenshots": [{"id": s.id, "filename": s.filename, "caption": s.caption} for s in evidence],
         "tags": [{"id": t.id, "name": t.name, "color": t.color} for t in f.tags],
         "created_at": f.created_at.isoformat() if f.created_at else None,
         "updated_at": f.updated_at.isoformat() if f.updated_at else None,
@@ -162,6 +206,7 @@ def export_findings_csv(engagement_id: int, db: Session = Depends(get_db)):
             "tags",
             "linked_tool_outputs",
             "screenshot_files",
+            *[key for key in LIFECYCLE_FIELDS if key != "status"],
             "created_at",
             "updated_at",
         ]
@@ -188,6 +233,7 @@ def export_findings_csv(engagement_id: int, db: Session = Depends(get_db)):
                 _csv_safe_cell(tags),
                 _csv_safe_cell(tools),
                 _csv_safe_cell(shots),
+                *[_csv_safe_cell(getattr(f, key)) for key in LIFECYCLE_FIELDS if key != "status"],
                 f.created_at.isoformat() if f.created_at else "",
                 f.updated_at.isoformat() if f.updated_at else "",
             ]
@@ -208,7 +254,7 @@ def export_findings_csv(engagement_id: int, db: Session = Depends(get_db)):
 def create_finding(engagement_id: int, body: FindingCreate, db: Session = Depends(get_db)):
     if not db.query(Engagement).filter(Engagement.id == engagement_id).first():
         raise HTTPException(404, "Engagement not found")
-    data = body.model_dump()
+    data = lifecycle_data(body.model_dump(), engagement_id, db)
     asset_ids = data.pop("asset_ids", [])
     tool_output_ids = data.pop("tool_output_ids", [])
     finding = Finding(engagement_id=engagement_id, **data)
@@ -217,6 +263,8 @@ def create_finding(engagement_id: int, body: FindingCreate, db: Session = Depend
     if tool_output_ids:
         finding.linked_tool_outputs = db.query(ToolOutput).filter(ToolOutput.id.in_(tool_output_ids)).all()
     db.add(finding)
+    db.flush()
+    record_history(db, finding, {})
     db.commit()
     db.refresh(finding)
     return _serialize(finding)
@@ -235,7 +283,8 @@ def update_finding(finding_id: int, body: FindingUpdate, db: Session = Depends(g
     f = db.query(Finding).filter(Finding.id == finding_id).first()
     if not f:
         raise HTTPException(404, "Finding not found")
-    data = body.model_dump(exclude_unset=True)
+    before = {key: getattr(f, key) for key in LIFECYCLE_FIELDS}
+    data = lifecycle_data(body.model_dump(exclude_unset=True), f.engagement_id, db)
     asset_ids = data.pop("asset_ids", None)
     tool_output_ids = data.pop("tool_output_ids", None)
     tag_ids = data.pop("tag_ids", None)
@@ -247,6 +296,7 @@ def update_finding(finding_id: int, body: FindingUpdate, db: Session = Depends(g
         f.linked_tool_outputs = db.query(ToolOutput).filter(ToolOutput.id.in_(tool_output_ids)).all()
     if tag_ids is not None:
         f.tags = db.query(Tag).filter(Tag.id.in_(tag_ids)).all()
+    record_history(db, f, before)
     db.commit()
     db.refresh(f)
     return _serialize(f)
@@ -275,3 +325,12 @@ def delete_finding(finding_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Finding not found")
     db.delete(f)
     db.commit()
+
+
+@router.get("/findings/{finding_id}/history")
+def finding_history(finding_id: int, db: Session = Depends(get_db)):
+    if not db.get(Finding, finding_id):
+        raise HTTPException(404, "Finding not found")
+    return [{"id": row.id, "actor_id": row.actor_id, "created_at": row.created_at.isoformat(),
+             "changes": json.loads(row.changes_json)}
+            for row in db.query(FindingHistory).filter_by(finding_id=finding_id).order_by(FindingHistory.id.desc())]

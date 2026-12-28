@@ -16,7 +16,7 @@ export function UnsavedChangesProvider({ children }) {
   }, [hasDirty]);
   return <Context.Provider value={{ setDirty, hasDirty, discardAll }}>
     {children}
-    <ConfirmDialog open={blocker.state === 'blocked'} title="Discard unsaved changes?" message="Your finding edits have not been saved. Stay here to keep editing, or confirm to leave."
+    <ConfirmDialog open={blocker.state === 'blocked'} title="Discard unsaved changes?" message="Your edits have not been saved. Stay here to keep editing, or confirm to leave."
       onCancel={() => blocker.reset?.()} onConfirm={() => { discardAll(); blocker.proceed?.(); }} />
   </Context.Provider>;
 }

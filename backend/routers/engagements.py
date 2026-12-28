@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.data_paths import REPORT_DIR, UPLOAD_DIR
-from backend.models import Engagement, Scope, Asset, Finding, Screenshot, EngagementMember, ReportRevision, ChatMessage
+from backend.models import Engagement, Scope, Asset, Finding, Screenshot, EngagementMember, ReportRevision, ChatMessage, ReportReview, evidence_finding
 from backend.utils import seed_checklists
 
 router = APIRouter(tags=["engagements"])
@@ -106,7 +106,7 @@ def _purge_engagement_disk_files(engagement_id: int, db: Session) -> None:
         db.query(Screenshot)
         .outerjoin(Asset, Screenshot.asset_id == Asset.id)
         .outerjoin(Finding, Screenshot.finding_id == Finding.id)
-        .filter(or_(Asset.engagement_id == engagement_id, Finding.engagement_id == engagement_id))
+        .filter(or_(Screenshot.engagement_id == engagement_id, Asset.engagement_id == engagement_id, Finding.engagement_id == engagement_id))
         .all()
     )
     for sc in screenshots:
@@ -141,6 +141,17 @@ def delete_engagement(engagement_id: int, db: Session = Depends(get_db)):
         (ChatMessage.context_type == "engagement") & (ChatMessage.context_id == engagement_id),
         (ChatMessage.context_type == "asset") & ChatMessage.context_id.in_(asset_ids),
     )).delete(synchronize_session=False)
+    revision_ids = db.query(ReportRevision.id).filter_by(engagement_id=engagement_id)
+    db.query(ReportReview).filter(ReportReview.revision_id.in_(revision_ids)).delete(synchronize_session=False)
+    evidence_ids = [row.id for row in db.query(Screenshot)
+                    .outerjoin(Asset, Screenshot.asset_id == Asset.id)
+                    .outerjoin(Finding, Screenshot.finding_id == Finding.id)
+                    .filter(or_(Screenshot.engagement_id == engagement_id,
+                                Asset.engagement_id == engagement_id, Finding.engagement_id == engagement_id))]
+    db.execute(evidence_finding.delete().where(evidence_finding.c.screenshot_id.in_(evidence_ids)))
+    # Clear derivative references before deleting originals (SQLite foreign keys may be enabled).
+    db.query(Screenshot).filter(Screenshot.id.in_(evidence_ids)).update({"original_id": None}, synchronize_session=False)
+    db.query(Screenshot).filter(Screenshot.id.in_(evidence_ids)).delete(synchronize_session=False)
     db.query(ReportRevision).filter_by(engagement_id=engagement_id).delete()
     db.query(EngagementMember).filter_by(engagement_id=engagement_id).delete()
     db.delete(eng)

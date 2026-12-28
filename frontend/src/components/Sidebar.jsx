@@ -6,7 +6,7 @@ import { LayoutDashboard, Server, AlertTriangle, Key, Terminal, CheckSquare, Clo
 
 const GROUPS = [
   ['Engagement', [['', LayoutDashboard, 'Dashboard'], ['/scope', Target, 'Scope'], ['/activity', Clock, 'Activity']]],
-  ['Work', [['/assets', Server, 'Assets'], ['/findings', AlertTriangle, 'Findings'], ['/credentials', Key, 'Credentials'],
+  ['Work', [['/assets', Server, 'Assets'], ['/findings', AlertTriangle, 'Findings'], ['/evidence', FileText, 'Evidence'], ['/credentials', Key, 'Credentials'],
     ['/tool-output', Terminal, 'Tool output'], ['/checklists', CheckSquare, 'Checklists'], ['/assistant', MessageSquare, 'Assistant'], ['/code-review', ScanLine, 'Code review']]],
   ['Delivery', [['/report', FileText, 'Reports']]],
 ];

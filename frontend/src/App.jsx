@@ -10,6 +10,7 @@ import Scope from './pages/Scope';
 import Assets from './pages/Assets';
 import AssetDetail from './pages/AssetDetail';
 import Findings from './pages/Findings';
+import Evidence from './pages/Evidence';
 import FindingDetail from './pages/FindingDetail';
 import Credentials from './pages/Credentials';
 import CredentialDetail from './pages/CredentialDetail';
@@ -60,6 +61,7 @@ export default function App() {
               <Route path="/e/:id/scope" element={<Scope />} />
               <Route path="/e/:id/assets" element={<Assets />} />
               <Route path="/e/:id/assets/:assetId" element={<AssetDetail />} />
+              <Route path="/e/:id/evidence" element={<Evidence />} />
               <Route path="/e/:id/findings" element={<Findings />} />
               <Route path="/e/:id/findings/:findingId" element={<FindingDetail />} />
               <Route path="/e/:id/credentials" element={<Credentials />} />

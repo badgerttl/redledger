@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from backend.authorization import authorize
 from backend.security import session_signing_key
-from backend.migrations import migrate
+from backend.migrations import migrate, preflight
 from backend.logging_security import configure_private_logging
 
 configure_private_logging()
@@ -33,6 +33,7 @@ REPORT_DIR = DATA_DIR / "reports"
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    preflight(engine)
     Base.metadata.create_all(bind=engine)
     migrate(engine)
     auth.bootstrap()

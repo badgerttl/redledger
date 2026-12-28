@@ -27,7 +27,7 @@ def resource_engagement(db, model, value):
     if model is m.FindingNote:
         return resource_engagement(db, m.Finding, row.finding_id)
     if model is m.Screenshot:
-        scopes = set()
+        scopes = {row.engagement_id} if row.engagement_id is not None else set()
         if row.asset_id:
             scopes.add(resource_engagement(db, m.Asset, row.asset_id))
         if row.finding_id:
@@ -113,7 +113,7 @@ async def authorize(request: Request):
                         raise HTTPException(422, "Invalid JSON")
                     if isinstance(body, dict):
                         links = {"engagement_id": m.Engagement, "asset_id": m.Asset, "parent_asset_id": m.Asset,
-                                 "asset_ids": m.Asset, "tool_output_ids": m.ToolOutput}
+                                 "asset_ids": m.Asset, "tool_output_ids": m.ToolOutput, "finding_ids": m.Finding}
                         for key, model in links.items():
                             values = body.get(key)
                             if values is None:
