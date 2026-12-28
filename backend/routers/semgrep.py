@@ -2,16 +2,19 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List
+from typing import List, Literal
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.models import Engagement, SemgrepResult, SemgrepScan
 from backend import semgrep_runner as runner
 from backend.routers.code_scanner import _scan_dir
+from backend.semgrep_settings import ScanSettings
+from backend import semgrep_profiles
 
 router = APIRouter(tags=["semgrep"])
 
@@ -98,18 +101,42 @@ def clear_semgrep(engagement_id: int, db: Session = Depends(get_db)):
 
 # Uploaded repositories are a shared administrator-only library, like AI review.
 def _scan_dict(row):
-    return {column.name: (getattr(row, column.name).isoformat() if isinstance(getattr(row, column.name), datetime)
+    result = {column.name: (getattr(row, column.name).isoformat() if isinstance(getattr(row, column.name), datetime)
                           else getattr(row, column.name)) for column in row.__table__.columns}
+    coverage = result.pop('coverage_json', '')
+    result.update(json.loads(coverage) if coverage else {'skipped_reasons': {}, 'skipped_details': [], 'skipped_details_truncated': False})
+    result['coverage_available'] = bool(coverage)
+    settings = result.pop('settings_json', '')
+    result['settings'] = json.loads(settings) if settings else None
+    return result
 
 
 class StartScan(BaseModel):
     repository: str
+    profile: Literal['default', 'auto', 'bundled'] = 'default'
+    settings: ScanSettings = Field(default_factory=ScanSettings)
 
 
 @router.get('/engagements/{engagement_id}/semgrep/scanner')
 def scanner_info(engagement_id: int):
-    return {'available': bool(runner.executable()), 'rule_pack': runner.RULE_PACK,
-            'limitations': 'Local baseline checks for Python, JavaScript/TypeScript, Java and PHP. Not a comprehensive security audit. Maximum 10,000 file/directory entries, 100 MB source, 1 MB per file and five minutes. Dependencies/build directories are excluded.'}
+    profiles = semgrep_profiles.profiles_info()
+    selected = next(item for item in profiles if item['id'] == 'default')
+    return {'available': bool(runner.executable()), 'default_profile': 'default', 'profiles': profiles,
+            **{key: selected.get(key) for key in ('rule_pack', 'rule_count', 'languages', 'source')},
+            'default_settings': ScanSettings().model_dump(),
+            'limitations': 'Semgrep CE scans locally. Rule profiles are downloaded once and cached; source and metrics are not sent. Configure scope and resource limits below. Results require review.'}
+
+
+@router.post('/engagements/{engagement_id}/semgrep/rule-profiles/{profile}/refresh')
+async def refresh_profile(engagement_id: int, profile: Literal['default', 'auto'], request: Request):
+    if not request.state.is_admin:
+        raise HTTPException(403, 'Administrator access required')
+    try:
+        result = await semgrep_profiles.resolve_profile(profile, refresh=True)
+    except semgrep_profiles.ProfileError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return {key: value for key, value in result.items() if key != 'configs'}
+
 
 
 @router.get('/engagements/{engagement_id}/semgrep/scans')
@@ -132,7 +159,7 @@ async def start_scan(engagement_id: int, body: StartScan, request: Request, db: 
         raise HTTPException(422, 'Uploaded repository is missing or is a symbolic link')
     if runner._tasks:
         raise HTTPException(409, 'A Semgrep scan is already running. Wait for it to finish or cancel it.')
-    row = SemgrepScan(engagement_id=engagement_id, repository=name, rule_pack=runner.RULE_PACK)
+    row = SemgrepScan(engagement_id=engagement_id, repository=name, profile=body.profile, rule_pack=body.profile, settings_json=body.settings.model_dump_json())
     db.add(row); db.commit(); db.refresh(row)
     runner.launch(row.id, source, binary)
     return _scan_dict(row)

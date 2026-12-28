@@ -3,7 +3,7 @@ from sqlalchemy import text
 from backend.database import ensure_sqlite_schema
 from backend.security import migrate_credentials
 
-CURRENT_VERSION = 6
+CURRENT_VERSION = 7
 
 
 def preflight(engine):
@@ -66,3 +66,10 @@ def migrate(engine):
     SemgrepScan.__table__.create(bind=engine, checkfirst=True)
     with engine.begin() as connection:
         connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (6, 'durable local Semgrep scan history')"))
+
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(semgrep_scans)"))}
+        for name, definition in {"rule_count": "INTEGER", "rules_run": "INTEGER", "coverage_json": "TEXT NOT NULL DEFAULT ''", "profile": "TEXT NOT NULL DEFAULT 'bundled'", "settings_json": "TEXT NOT NULL DEFAULT ''"}.items():
+            if name not in columns:
+                connection.execute(text(f"ALTER TABLE semgrep_scans ADD COLUMN {name} {definition}"))
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (7, 'record Semgrep profiles settings coverage and bounded skip diagnostics')"))

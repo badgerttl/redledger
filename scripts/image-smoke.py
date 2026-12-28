@@ -85,7 +85,7 @@ def main():
                 f'\r\n--{boundary}--\r\n').encode()
         uploaded = json.loads(call('/api/code-scanner/upload-directory', body, content_type=f'multipart/form-data; boundary={boundary}'))
         assert uploaded['uploaded'] == 1
-        scan = json.loads(call(scan_root + '/scans', {'repository': 'synthetic-source'}))
+        scan = json.loads(call(scan_root + '/scans', {'repository': 'synthetic-source', 'profile': 'bundled'}))
         for attempt in range(120):
             history = json.loads(call(scan_root + '/scans'))
             scan = next(row for row in history if row['id'] == scan['id'])
