@@ -1,9 +1,9 @@
 /** Accent presets — classes theme-{id} in index.css (crimson is default, no class). */
 export const COLOR_THEMES = [
-  { id: 'crimson', color: '#dc2626', label: 'Crimson' },
-  { id: 'blue', color: '#0ea5e9', label: 'Blue' },
-  { id: 'green', color: '#10b981', label: 'Green' },
-  { id: 'slate', color: '#64748b', label: 'Slate' },
+  { id: 'crimson', color: '#b93845', label: 'Crimson' },
+  { id: 'blue', color: '#2563a6', label: 'Blue' },
+  { id: 'green', color: '#18765c', label: 'Green' },
+  { id: 'slate', color: '#52637a', label: 'Slate' },
 ];
 
 export function applyColorTheme(themeId) {
