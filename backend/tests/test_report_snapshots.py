@@ -90,3 +90,48 @@ def test_document_rendering_escapes_active_content():
         assert 'src="http://invalid.test/track"' not in response.text
         assert "default-src 'none'" in response.headers["content-security-policy"]
 
+
+
+def test_evidence_bytes_and_captions_are_frozen(tmp_path):
+    import base64
+    import json
+    from pathlib import Path
+    from PIL import Image
+    from backend.data_paths import UPLOAD_DIR
+    from backend.models import Screenshot, ReportRevision
+    with TestClient(app) as client:
+        image_path = UPLOAD_DIR / "synthetic.png"
+        Image.new("RGB", (4, 4), color="red").save(image_path)
+        original_image = image_path.read_bytes()
+        with SessionLocal() as db:
+            eng = Engagement(name="Synthetic evidence")
+            db.add(eng)
+            db.flush()
+            finding = Finding(engagement_id=eng.id, title="Synthetic evidence finding")
+            db.add(finding)
+            db.flush()
+            screenshot = Screenshot(finding_id=finding.id, file_path=str(image_path), filename="synthetic.png", caption="Original synthetic caption")
+            db.add(screenshot)
+            db.commit()
+            eid, sid = eng.id, screenshot.id
+        root = f"/api/engagements/{eid}/report"
+        response = client.post(root, json={})
+        assert response.status_code == 200
+        revision = response.json()["revision_id"]
+        before = {fmt: client.get(root + "/download", params={"format": fmt, "revision_id": revision}).content
+                  for fmt in ("md", "html", "pdf")}
+        image_path.unlink()
+        with SessionLocal() as db:
+            db.get(Screenshot, sid).caption = "Changed synthetic caption"
+            db.commit()
+            snapshot = json.loads(db.get(ReportRevision, revision).snapshot_json)
+            assert base64.b64decode(snapshot["findings"][0]["screenshots"][0]["original_base64"]) == original_image
+        for fmt, content in before.items():
+            response = client.get(root + "/download", params={"format": fmt, "revision_id": revision})
+            assert response.content == content
+            text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(content)).pages) if fmt == "pdf" else response.text
+            assert "Original synthetic caption" in text
+            assert "Changed synthetic caption" not in text
+        assert client.post(root, json={}).status_code == 409
+        # Restore fixture so unrelated private recovery checks have complete evidence.
+        image_path.write_bytes(original_image)
