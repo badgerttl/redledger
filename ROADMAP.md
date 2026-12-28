@@ -39,7 +39,7 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
 - [x] Report workspace: templates/branding/readiness/sign-off/history/content audience.
 - [x] Acceptance: lifecycle, evidence retention and report audience integration tests.
 
-## Phase 4 — engineering and release (implemented; native ARM64 acceptance pending)
+## Phase 4 — engineering and release (completed)
 
 - [x] Versioned additive migrations and tested original-schema upgrades/restores.
 - [x] Pinned multi-platform base images, hash-locked dependencies, offline guide
@@ -50,10 +50,10 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
   desktop/narrow sizes; production build; zero npm advisories; self-hosted fonts.
 - [x] AMD64 image: default UID and host-UID bind mounts, original/derivative evidence,
   immutable report bytes, restart and complete private backup/restore through HTTP.
-- [ ] Native ARM64 image build and runtime verification. Base manifests and all
-  binary runtime wheels were verified for ARM64; native CI is configured but has
-  not run. The local builder supports AMD64/386 only. No privileged emulation,
-  production data access, remote publishing or deployment was performed.
+- [x] Native ARM64 and AMD64 image builds and runtime verification passed in
+  [GitHub Actions run 1](https://github.com/badgerttl/redledger/actions/runs/52213809245), including restart and private backup/restore.
+  The feature branch was published with user approval. No production data was
+  accessed, no deployment was performed, and no privileged emulation was installed.
 
 ## Current validation and remaining risks
 
@@ -95,5 +95,8 @@ require private operator review; unknown orphan ownership is never guessed.
 The final AMD64 image passed health, authentication, UI, evidence integrity and all
 report formats; the same bytes survived restart and a stopped-source recovery
 archive restored into a new runtime path. Disposable test containers/volumes were
-removed. CI uses pinned actions and separate native AMD64/ARM64 runners. The next
-release priority is executing native ARM64 CI before calling that platform accepted.
+removed. CI uses pinned actions and separate native AMD64/ARM64 runners.
+[Run 1](https://github.com/badgerttl/redledger/actions/runs/52213809245) passed all three jobs for commit
+`397d4175bd1955c5ed4139bf97573839f6b4be52`: native ARM64, native AMD64, and backend/browser
+integration. All four implementation phases are accepted. Deployment remains an
+operator action following the private backup and restored-copy upgrade procedure.
