@@ -207,7 +207,7 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
     manifest = {
         "version": EXPORT_FORMAT_VERSION,
         "purpose": "private-transfer",
-        "omitted_record_types": ["engagement_notes", "finding_notes", "chat_messages", "scan_jobs", "scan_job_files", "code_review_results", "semgrep_results", "report_revisions", "evidence_library", "evidence_links", "evidence_redaction_history", "finding_lifecycle_history", "report_reviews"],
+        "omitted_record_types": ["engagement_notes", "finding_notes", "chat_messages", "scan_jobs", "scan_job_files", "code_review_results", "semgrep_results", "semgrep_scans", "report_revisions", "evidence_library", "evidence_links", "evidence_redaction_history", "finding_lifecycle_history", "report_reviews"],
         "engagement": {
             "name": eng.name,
             "description": eng.description,

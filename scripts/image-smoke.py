@@ -74,6 +74,33 @@ def main():
         revision = json.loads(call(root + '/report', {'excluded_finding_ids': [excluded['id']]}))['revision_id']
         state = {'engagement_id': engagement['id'], 'revision_id': revision,
                  'evidence': {str(original['id']): original['sha256'], str(copy['id']): copy['sha256']}, 'formats': {}}
+    scan_root = f'/api/engagements/{state["engagement_id"]}/semgrep'
+    assert json.loads(call(scan_root + '/scanner'))['available'], 'Packaged Semgrep runtime missing'
+    if not args.verify:
+        boundary = 'redledger-synthetic-source-upload'
+        body = (f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="sample.py"\r\nContent-Type: text/plain\r\n\r\n'
+                'def synthetic_calculate(value):\n    return eval(value)\n'
+                f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="paths_json"\r\n\r\n'
+                '["synthetic-source/sample.py"]'
+                f'\r\n--{boundary}--\r\n').encode()
+        uploaded = json.loads(call('/api/code-scanner/upload-directory', body, content_type=f'multipart/form-data; boundary={boundary}'))
+        assert uploaded['uploaded'] == 1
+        scan = json.loads(call(scan_root + '/scans', {'repository': 'synthetic-source'}))
+        for attempt in range(120):
+            history = json.loads(call(scan_root + '/scans'))
+            scan = next(row for row in history if row['id'] == scan['id'])
+            if scan['status'] not in {'queued', 'running'}:
+                break
+            time.sleep(0.25)
+        assert scan['status'] == 'completed', scan
+        assert scan['findings_count'] == 1 and scan['scanned_files'] == 1, scan
+        state['semgrep_scan'] = scan
+        state['semgrep_results'] = json.loads(call(scan_root))
+        assert len(state['semgrep_results']) == 1
+    else:
+        history = json.loads(call(scan_root + '/scans'))
+        assert next(row for row in history if row['id'] == state['semgrep_scan']['id']) == state['semgrep_scan']
+        assert json.loads(call(scan_root)) == state['semgrep_results'], 'Semgrep results changed after restart/restore'
     report = f'/api/engagements/{state["engagement_id"]}/report'
     for format in ('md', 'html', 'pdf'):
         content = call(report + f'/download?format={format}&revision_id={state["revision_id"]}')
@@ -98,7 +125,7 @@ def main():
         args.state.write_text(json.dumps(state)); args.state.chmod(0o600)
     elif not args.state:
         call(f'/api/engagements/{state["engagement_id"]}', method='DELETE')
-    print('Image smoke passed: health, built UI, authentication, originals/derivatives and immutable report formats' + (' after restart/restore' if args.verify else ''))
+    print('Image smoke passed: health, built UI, authentication, local Semgrep scans, originals/derivatives and immutable report formats' + (' after restart/restore' if args.verify else ''))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,84 @@
+# RedLedger's original, intentionally limited offline baseline. Review all matches.
+rules:
+  - id: python-dynamic-eval
+    languages: [python]
+    severity: WARNING
+    message: Dynamic evaluation can execute untrusted input. Review the input source.
+    pattern-either:
+      - pattern: eval($INPUT, ...)
+      - pattern: exec($INPUT, ...)
+    metadata:
+      technology: [python]
+      vulnerability_class: [Code Injection]
+      cwe: ["CWE-95"]
+      confidence: MEDIUM
+  - id: python-shell-enabled
+    languages: [python]
+    severity: WARNING
+    message: Shell execution is enabled. Verify that command input cannot be influenced by untrusted data.
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.run(..., shell=True, ...)
+          - pattern: subprocess.call(..., shell=True, ...)
+          - pattern: subprocess.Popen(..., shell=True, ...)
+          - pattern: subprocess.check_output(..., shell=True, ...)
+    metadata:
+      technology: [python]
+      vulnerability_class: [Command Injection]
+      cwe: ["CWE-78"]
+  - id: python-tls-verification-disabled
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification is disabled for this request.
+    pattern-either:
+      - pattern: requests.$METHOD(..., verify=False, ...)
+      - pattern: httpx.$METHOD(..., verify=False, ...)
+    metadata:
+      technology: [python]
+      vulnerability_class: [Improper Certificate Validation]
+      cwe: ["CWE-295"]
+  - id: python-flask-debug
+    languages: [python]
+    severity: WARNING
+    message: Debug mode must not be enabled in a deployed Flask application.
+    pattern: $APP.run(..., debug=True, ...)
+    metadata:
+      technology: [python, flask]
+      vulnerability_class: [Debug Information Exposure]
+      cwe: ["CWE-489"]
+  - id: javascript-dynamic-eval
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Dynamic evaluation can execute untrusted input. Review the input source.
+    pattern: eval($INPUT)
+    metadata:
+      technology: [javascript, typescript]
+      vulnerability_class: [Code Injection]
+      cwe: ["CWE-95"]
+  - id: javascript-html-insertion
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Direct HTML insertion may introduce cross-site scripting. Verify sanitization of the inserted content.
+    pattern: $ELEMENT.innerHTML = $CONTENT
+    metadata:
+      technology: [javascript, typescript]
+      vulnerability_class: [Cross-Site Scripting]
+      cwe: ["CWE-79"]
+  - id: java-runtime-exec
+    languages: [java]
+    severity: WARNING
+    message: Review command arguments for untrusted input before executing operating-system commands.
+    pattern: Runtime.getRuntime().exec(...)
+    metadata:
+      technology: [java]
+      vulnerability_class: [Command Injection]
+      cwe: ["CWE-78"]
+  - id: php-dynamic-eval
+    languages: [php]
+    severity: WARNING
+    message: Dynamic evaluation can execute untrusted input. Review the input source.
+    pattern: eval($INPUT);
+    metadata:
+      technology: [php]
+      vulnerability_class: [Code Injection]
+      cwe: ["CWE-95"]

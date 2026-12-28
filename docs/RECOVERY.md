@@ -28,7 +28,7 @@ Every table is included automatically, including future/additional tables.
 Database tables: engagements, scopes, scope_entries, assets, notes,
 finding_notes, engagement_notes, tool_outputs, screenshots, findings,
 credentials, checklist_items, activity_logs, settings, tags, code_review_results,
-scan_jobs, scan_job_files, semgrep_results, chat_messages, report_revisions,
+scan_jobs, scan_job_files, semgrep_results, semgrep_scans, chat_messages, report_revisions,
 auth_users, auth_sessions, engagement_members, audit_events, login_throttle and
 schema_migrations.
 Associations: finding_asset, finding_tool_output, asset_tag, finding_tag,

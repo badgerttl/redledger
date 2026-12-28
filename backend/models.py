@@ -88,6 +88,7 @@ class Engagement(Base):
     activity_logs = relationship("ActivityLog", back_populates="engagement", cascade="all, delete-orphan")
     code_review_results = relationship("CodeReviewResult", back_populates="engagement", cascade="all, delete-orphan")
     scan_jobs = relationship("ScanJob", back_populates="engagement", cascade="all, delete-orphan")
+    semgrep_scans = relationship("SemgrepScan", back_populates="engagement", cascade="all, delete-orphan")
     semgrep_results = relationship("SemgrepResult", back_populates="engagement", cascade="all, delete-orphan")
     notes = relationship("EngagementNote", back_populates="engagement", cascade="all, delete-orphan")
 
@@ -486,3 +487,21 @@ class RetentionQuarantine(Base):
     record_json = Column(Text, nullable=False)
     reason = Column(Text, nullable=False)
     created_at = Column(DateTime, default=_utcnow, nullable=False)
+
+
+class SemgrepScan(Base):
+    __tablename__ = "semgrep_scans"
+    id = Column(Integer, primary_key=True, index=True)
+    engagement_id = Column(Integer, ForeignKey("engagements.id", ondelete="CASCADE"), nullable=False)
+    repository = Column(String(255), nullable=False)
+    status = Column(String(20), default="queued", nullable=False)
+    rule_pack = Column(String(100), default="redledger-baseline-v1")
+    source_sha256 = Column(String(64), default="")
+    findings_count = Column(Integer, default=0)
+    scanned_files = Column(Integer, default=0)
+    skipped_files = Column(Integer, default=0)
+    error_count = Column(Integer, default=0)
+    error_message = Column(Text, default="")
+    created_at = Column(DateTime, default=_utcnow)
+    finished_at = Column(DateTime, nullable=True)
+    engagement = relationship("Engagement", back_populates="semgrep_scans")

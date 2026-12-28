@@ -41,7 +41,12 @@ async def lifespan(_app: FastAPI):
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     from backend.routers.code_scanner import cleanup_orphaned_jobs
     cleanup_orphaned_jobs()
-    yield
+    from backend import semgrep_runner
+    semgrep_runner.recover_interrupted()
+    try:
+        yield
+    finally:
+        await semgrep_runner.shutdown()
 
 
 app = FastAPI(title="RedLedger", lifespan=lifespan, dependencies=[Depends(authorize)])
