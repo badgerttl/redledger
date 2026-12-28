@@ -3,7 +3,7 @@
 Status: Phase 3 accepted; implementation and local release checks complete. The pinned
 AMD64 image, clean hash-locked backend suite, offline guide verification and cache
 tests pass. See ROADMAP.md for final acceptance status and BUILD.md for maintained
-commands. ARM64 native CI execution remains pending. This original plan records
+commands. [Native ARM64/AMD64 CI and backend/browser integration passed](https://github.com/badgerttl/redledger/actions/runs/52213809245). This original plan records
 the intended commit scope; no production data or deployment was inspected or
 changed during implementation.
 

@@ -37,10 +37,13 @@ docker build --platform linux/amd64 -t redledger:local .
 docker build --platform linux/arm64 -t redledger:local .
 ```
 
-The native CI matrix builds and smoke-tests both architectures. The development
-host used for this change only advertises AMD64/386 through BuildKit; no privileged
-host emulation was installed. Record actual CI results before declaring ARM64
-release acceptance. Do not treat a committed workflow as a completed CI run.
+The native CI matrix builds and smoke-tests both architectures.
+[GitHub Actions run 1](https://github.com/badgerttl/redledger/actions/runs/52213809245) passed native ARM64 and AMD64 builds,
+restart persistence, original/redacted evidence integrity, immutable report bytes,
+and private backup/restore for commit `397d4175bd1955c5ed4139bf97573839f6b4be52`.
+The backend/browser integration job also passed. The development host itself only
+advertises AMD64/386 through BuildKit; no privileged host emulation was installed.
+Rerun the native matrix after changing build or runtime inputs.
 
 ## Updating Python locks
 
