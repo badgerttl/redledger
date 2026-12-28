@@ -30,3 +30,17 @@
 - Replace repeated dashboard tables with readiness/remediation/status summaries.
 - Add responsive navigation, a split-pane finding editor, saved views, configurable
   columns, persistent filters, keyboard row controls and unsaved-change guards.
+
+### Phase 3 — lifecycle and delivery
+
+- Added remediation ownership, due dates, ticket references, disposition, retest
+  results, verification evidence, and append-only lifecycle history.
+- Added a central evidence library with integrity checks, capture dates, multiple
+  finding links, original retention, static-image redaction and archive/restore.
+- Added executive/technical report templates, text/color branding, explicit client
+  and internal content selection, readiness checks, version history and independent
+  reviewer sign-off. All formats remain frozen to the selected revision.
+- Fixed legacy preview generation CSRF, older redacted-copy selection, asset cycles,
+  and deleted-asset chat/association leakage through reused IDs. Legacy orphaned
+  records are preserved in private quarantine instead of reassigned.
+- Added asset-context AI consent and corrected provider/storage disclosures.

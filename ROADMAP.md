@@ -22,24 +22,24 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
   build and zero npm advisories; limitations
   documented before beginning Phase 2.
 
-## Phase 2 — UI and UX (in progress)
+## Phase 2 — UI and UX (completed)
 
-- [ ] Status dashboard: scope/timeline/severity/readiness/remediation/activity.
-- [ ] Engagement, Work, Delivery and Reference/Settings navigation; direct Scope;
+- [x] Status dashboard: scope/timeline/severity/readiness/remediation/activity.
+- [x] Engagement, Work, Delivery and Reference/Settings navigation; direct Scope;
   URL-synchronized engagement context.
-- [ ] Responsive density, accessible controls and loading/empty/error states.
-- [ ] Split-pane findings, persistent filters/views/columns, bulk actions, keyboard
+- [x] Responsive density, accessible controls and loading/empty/error states.
+- [x] Split-pane findings, persistent filters/views/columns, bulk actions, keyboard
   navigation and unsaved-change protection.
-- [ ] Acceptance: desktop and narrow browser tests; dedicated views retained.
+- [x] Acceptance: desktop and narrow browser tests; dedicated views retained.
 
-## Phase 3 — engagement lifecycle (pending)
+## Phase 3 — engagement lifecycle (completed)
 
-- [ ] Remediation ownership/dates/tickets/disposition/retest/results/evidence/history.
-- [ ] Evidence library: captions/dates/hashes/redacted derivatives, original retention.
-- [ ] Report workspace: templates/branding/readiness/sign-off/history/content audience.
-- [ ] Acceptance: lifecycle, evidence retention and report audience integration tests.
+- [x] Remediation ownership/dates/tickets/disposition/retest/results/evidence/history.
+- [x] Evidence library: captions/dates/hashes/redacted derivatives, original retention.
+- [x] Report workspace: templates/branding/readiness/sign-off/history/content audience.
+- [x] Acceptance: lifecycle, evidence retention and report audience integration tests.
 
-## Phase 4 — engineering and release (pending)
+## Phase 4 — engineering and release (in progress)
 
 - [ ] Versioned additive migrations and tested upgrade/restore procedures.
 - [ ] Deterministic AMD64/ARM64 non-root images, health checks and permissions.
@@ -59,7 +59,9 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
   Browser script requires an explicitly isolated synthetic application.
 - Dependencies: patched Vite/editor/router and transitive inputs; npm audit reports
   zero advisories. Build/runtime/browser checks pass.
-- Existing full-width sidebar obstructs narrow layouts; this is the first Phase 2 fix.
+- Phase 2 browser checks pass at 1440px and 390px: navigation, dashboard, saved
+  views, columns, keyboard, bulk status, unsaved edits, and report regressions.
+  Saved views are scoped to account/engagement in this browser; narrow panes stack.
 - Identity model selected by the user: both local accounts and OIDC/SSO. Implemented
   with administrator provisioning, viewer/editor memberships and no email linking.
 - Private legacy transfer remains incomplete and announces omissions. Complete
@@ -69,3 +71,14 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
 - Compose now defaults to loopback with an explicit REDLEDGER_BIND_ADDRESS override.
   Existing registry and documentation-download edits remain preserved.
 - OIDC is verified against a synthetic signed-token provider, not a real deployment.
+
+## Phase 3 acceptance
+
+33 backend tests pass, including immutable format parity, private recovery, lifecycle
+history, evidence integrity/retention, audience selection, independent sign-off,
+CSRF, asset deletion reuse boundaries, future-schema refusal and orphan quarantine.
+Six browser workflows pass at 1440px/390px: reports, findings/navigation, remediation,
+evidence, report workspace, and mocked AI sharing. Production build passes.
+Static-image rectangle redaction is supported; other formats require reviewed
+redaction. Sign-off is an application review record. Already-reused historical IDs
+require private operator review; unknown orphan ownership is never guessed.
