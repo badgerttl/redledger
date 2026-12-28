@@ -542,7 +542,7 @@ function FindingsWorkspace({ id }) {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Findings</h1>
+        <div><p className="eyebrow mb-1.5">Work</p><h1 className="page-title">Findings</h1><p className="text-sm text-text-muted mt-1.5">Review findings, track remediation, and prepare evidence for delivery.</p></div>
         <button onClick={() => { setShowCreate(true); setCreateMode(null); }} className="btn-primary flex items-center gap-2">
           <Plus className="w-4 h-4" /> New Finding
         </button>
@@ -568,12 +568,12 @@ function FindingsWorkspace({ id }) {
             <button
               type="button"
               onClick={() => setCreateMode('ai')}
-              className="btn-primary flex-1 flex items-center justify-center gap-2 py-3"
+              className="btn-secondary flex-1 flex items-center justify-center gap-2 py-3"
             >
               <Sparkles className="w-4 h-4" />
               <span>
                 <span className="block font-medium">AI-Assisted</span>
-                <span className="block text-xs text-white/60 mt-0.5">Generate description, impact & remediation</span>
+                <span className="block text-xs text-text-muted mt-0.5">Generate description, impact & remediation</span>
               </span>
             </button>
           </div>
@@ -884,10 +884,11 @@ function FindingsWorkspace({ id }) {
       )}
 
       {/* ── Search + Filters + Export ─────────────────────────────────────────── */}
-      <div className="space-y-3 mb-4">
+      <div className="card card-flush p-0 mb-4">
+      <div className="space-y-4 p-4">
         {/* Row 1: search + export */}
         <div className="flex flex-wrap gap-3 items-end justify-between">
-          <div className="min-w-0 w-full sm:w-auto sm:min-w-[260px] flex-1 max-w-md">
+          <div className="min-w-0 w-full sm:w-auto sm:min-w-[260px] flex-1 max-w-xl">
             <label className="label" htmlFor="findings-search">Search</label>
             <input
               id="findings-search"
@@ -915,7 +916,7 @@ function FindingsWorkspace({ id }) {
           <div className="flex gap-1 items-center flex-wrap">
             <span className="text-xs text-text-muted mr-1">Severity:</span>
             {SEVERITIES.map((s) => (
-              <button key={s} onClick={() => setFilterSeverity(s)} aria-pressed={filterSeverity === s} className={`btn-ghost text-xs ${filterSeverity === s ? 'bg-accent/10 text-accent' : ''}`}>
+              <button key={s} onClick={() => setFilterSeverity(s)} aria-pressed={filterSeverity === s} className={`btn-ghost text-xs border ${filterSeverity === s ? 'bg-input border-border text-text-primary' : 'border-transparent'}`}>
                 {s || 'All'}
               </button>
             ))}
@@ -923,7 +924,7 @@ function FindingsWorkspace({ id }) {
           <div className="flex gap-1 items-center flex-wrap">
             <span className="text-xs text-text-muted mr-1">Status:</span>
             {STATUSES.map((s) => (
-              <button key={s} onClick={() => setFilterStatus(s)} aria-pressed={filterStatus === s} className={`btn-ghost text-xs ${filterStatus === s ? 'bg-accent/10 text-accent' : ''}`}>
+              <button key={s} onClick={() => setFilterStatus(s)} aria-pressed={filterStatus === s} className={`btn-ghost text-xs border ${filterStatus === s ? 'bg-input border-border text-text-primary' : 'border-transparent'}`}>
                 {s || 'All'}
               </button>
             ))}
@@ -953,22 +954,23 @@ function FindingsWorkspace({ id }) {
               <X className="w-3 h-3 inline-block mr-0.5" /> Clear filters
             </button>
           )}
-          <span className="text-xs text-text-muted ml-auto">{visibleFindings.length} finding{visibleFindings.length !== 1 ? 's' : ''}</span>
+          <span className="text-xs text-text-muted ml-auto tabular-nums">{visibleFindings.length} finding{visibleFindings.length !== 1 ? 's' : ''}</span>
         </div>
       </div>
 
-      <div className="card mb-4 flex flex-wrap gap-3 items-end">
-        <label className="text-xs">Saved views<select aria-label="Saved views" className="input mt-1" value="" onChange={e => { const name = e.target.value; if (views[name]) { setViewName(name); applyView(views[name]); } }}><option value="">Choose a view</option>{Object.keys(views).map(name => <option key={name} value={name}>{name}</option>)}</select></label>
-        <label className="text-xs">View name<input className="input mt-1" value={viewName} onChange={e => setViewName(e.target.value)} maxLength={60} /></label>
+      <div className="border-t border-border px-4 py-3 flex flex-wrap gap-2.5 items-end">
+        <label className="text-xs text-text-secondary min-w-0 w-[calc(50%_-_5px)] shrink-0 sm:w-40">Saved views<select aria-label="Saved views" className="input mt-1" value="" onChange={e => { const name = e.target.value; if (views[name]) { setViewName(name); applyView(views[name]); } }}><option value="">Choose a view</option>{Object.keys(views).map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+        <label className="text-xs text-text-secondary min-w-0 w-[calc(50%_-_5px)] shrink-0 sm:w-40">View name<input className="input mt-1" value={viewName} onChange={e => setViewName(e.target.value)} maxLength={60} /></label>
         <button className="btn-secondary" disabled={!viewName.trim()} onClick={() => setViews(previous => ({ ...previous, [viewName.trim()]: currentView() }))}>Save view</button>
         {views[viewName] && <button className="btn-ghost" onClick={() => setViews(previous => { const next = { ...previous }; delete next[viewName]; return next; })}>Delete view</button>}
-        <details className="relative"><summary className="btn-secondary cursor-pointer">Columns</summary><div className="absolute right-0 z-20 w-44 p-3 bg-card border border-border rounded-lg shadow-card space-y-2">{COLUMN_OPTIONS.map(column => <label key={column.key} className="flex gap-2 text-sm"><input type="checkbox" checked={columns.includes(column.key)} disabled={column.key === 'title'} onChange={() => setColumns(previous => previous.includes(column.key) ? previous.filter(key => key !== column.key) : COLUMN_OPTIONS.map(c => c.key).filter(key => previous.includes(key) || key === column.key))} />{column.label}</label>)}</div></details>
-        <span className="text-xs text-text-muted">↑↓ move between rows · Enter opens a finding</span>
+        <details className="relative ml-auto sm:ml-0"><summary className="btn-secondary cursor-pointer">Columns</summary><div className="absolute right-0 z-20 w-44 p-3 bg-card border border-border rounded-lg shadow-card space-y-2">{COLUMN_OPTIONS.map(column => <label key={column.key} className="flex gap-2 text-sm"><input type="checkbox" checked={columns.includes(column.key)} disabled={column.key === 'title'} onChange={() => setColumns(previous => previous.includes(column.key) ? previous.filter(key => key !== column.key) : COLUMN_OPTIONS.map(c => c.key).filter(key => previous.includes(key) || key === column.key))} />{column.label}</label>)}</div></details>
+        <span className="text-xs text-text-muted ml-auto self-center">↑↓ move between rows · Enter opens a finding</span>
+      </div>
       </div>
 
       {/* ── Bulk action bar ──────────────────────────────────────────────────── */}
       {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 mb-3 px-4 py-2.5 rounded-lg border border-accent/30 bg-accent/5">
+        <div className="flex flex-wrap items-center gap-3 mb-3 px-4 py-2.5 rounded-lg border border-border bg-input">
           <span className="text-sm font-medium text-text-primary">{selectedIds.size} selected</span>
           <div className="flex items-center gap-2 ml-auto">
             <select
@@ -1001,10 +1003,10 @@ function FindingsWorkspace({ id }) {
       )}
 
       {/* ── Table ────────────────────────────────────────────────────────────── */}
-      <div className={`grid gap-4 items-start ${inspectedId ? 'xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]' : ''}`}>
-      <div className="card p-0 min-w-0 overflow-auto max-h-[75vh]">
+      <div className={`grid gap-4 items-start ${inspectedId ? 'xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]' : ''}`}>
+      <div className="card card-flush p-0 min-w-0 overflow-auto max-h-[75vh]">
         <table className="w-full">
-          <thead>
+          <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-border">
               <th className="w-10 px-4 py-3">
                 <button
@@ -1019,7 +1021,7 @@ function FindingsWorkspace({ id }) {
                 </button>
               </th>
               {COLUMN_OPTIONS.filter(column => columns.includes(column.key)).map(({ key, label, nosort }) => (
-                <th key={key} aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} className="text-left px-4 py-3 text-xs font-medium text-text-muted uppercase tracking-wider">
+                <th key={key} aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} className="text-left px-4 py-3 text-xs font-medium text-text-secondary">
                   {nosort ? label : (
                     <button
                       type="button"
@@ -1037,7 +1039,7 @@ function FindingsWorkspace({ id }) {
           </thead>
           <tbody>
             {visibleFindings.map((f, index) => (
-              <tr key={f.id} data-finding-row={f.id} tabIndex={0} aria-selected={selectedIds.has(f.id)} className={`table-row cursor-pointer ${inspectedId === f.id ? 'bg-accent/10' : ''}`} onClick={() => selectFinding(f.id)} onKeyDown={event => {
+              <tr key={f.id} data-finding-row={f.id} tabIndex={0} aria-selected={selectedIds.has(f.id)} className={`table-row cursor-pointer ${inspectedId === f.id ? 'bg-accent/5' : ''}`} onClick={() => selectFinding(f.id)} onKeyDown={event => {
                 if (event.target !== event.currentTarget) return;
                 if (event.key === 'Enter') { event.preventDefault(); selectFinding(f.id); }
                 if (event.key === ' ') { event.preventDefault(); toggleSelect(f.id); }
@@ -1069,14 +1071,19 @@ function FindingsWorkspace({ id }) {
           </tbody>
         </table>
       </div>
-      {inspectedId && <aside id="finding-inspector" aria-label="Finding workspace" className="card min-w-0 xl:max-h-[75vh] xl:overflow-auto scroll-mt-16">
-        <div className="flex justify-between gap-2 mb-4 border-b border-border pb-3">
+      {inspectedId && <aside id="finding-inspector" aria-label="Finding workspace" className="card card-flush p-0 min-w-0 xl:max-h-[75vh] xl:overflow-auto scroll-mt-16">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-border">
+          <span className="eyebrow">Finding details</span>
+          <div className="flex gap-1 ml-auto">
           <button className="btn-ghost text-xs" onClick={() => navigate(`/e/${id}/findings/${inspectedId}`)}>Open full page</button>
           <button className="btn-ghost text-xs" onClick={() => selectFinding(null)}>Close finding</button>
+          </div>
         </div>
+        <div className="p-4 [&_.page-title]:text-lg">
         <FindingDetail key={inspectedId} engagementId={id} selectedFindingId={inspectedId} embedded onSaved={reload} onLoaded={() => {
           if (window.matchMedia('(max-width: 1279px)').matches) requestAnimationFrame(() => document.getElementById('finding-inspector')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
         }} />
+        </div>
       </aside>}
       </div>
 
