@@ -720,6 +720,7 @@ function FindingsWorkspace({ id }) {
             </h2>
           </div>
 
+          <p className="text-sm text-text-muted">Generate sends the finding details entered below to the AI provider configured by your administrator. Review and remove sensitive content before generating.</p>
           {/* Core metadata */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="col-span-2">
