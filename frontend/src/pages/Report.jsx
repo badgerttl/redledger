@@ -8,7 +8,7 @@ import { FileText, Download, Loader2, Eye, EyeOff, CheckSquare, Square, RefreshC
 export default function Report() {
   const { id } = useParams();
   const [generating, setGenerating] = useState(false);
-  const [generated, setGenerated] = useState(false);
+  const [generated, setGenerated] = useState(null);
   const [findings, setFindings] = useState([]);
   const [excluded, setExcluded] = useState(new Set());
   const [previewHtml, setPreviewHtml] = useState('');
@@ -17,12 +17,18 @@ export default function Report() {
   const iframeRef = useRef(null);
 
   useEffect(() => {
+    setGenerated(null);
+    setExcluded(new Set());
+    setPreviewHtml('');
+    setShowPreview(false);
     api.get(`/engagements/${id}/findings`)
       .then(({ data }) => setFindings(data))
-      .catch(() => {});
+      .catch((err) => toast.error(err.message));
   }, [id]);
 
   const toggleExclude = (fid) => {
+    setGenerated(null);
+    setShowPreview(false);
     setExcluded(prev => {
       const next = new Set(prev);
       next.has(fid) ? next.delete(fid) : next.add(fid);
@@ -31,6 +37,8 @@ export default function Report() {
   };
 
   const toggleAll = () => {
+    setGenerated(null);
+    setShowPreview(false);
     if (excluded.size === findings.length) {
       setExcluded(new Set());
     } else {
@@ -44,8 +52,13 @@ export default function Report() {
     setPreviewLoading(true);
     setShowPreview(true);
     try {
-      const params = excludedList.length ? `?excluded_ids=${excludedList.join(',')}` : '';
-      const { data } = await api.get(`/engagements/${id}/report/preview${params}`);
+      let revision = generated;
+      if (!revision) {
+        const response = await api.post(`/engagements/${id}/report`, { excluded_finding_ids: excludedList });
+        revision = response.data.revision_id;
+        setGenerated(revision);
+      }
+      const { data } = await api.get(`/engagements/${id}/report/preview?revision_id=${revision}`);
       setPreviewHtml(data);
     } catch (err) { toast.error(err.message); }
     setPreviewLoading(false);
@@ -54,15 +67,16 @@ export default function Report() {
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      await api.post(`/engagements/${id}/report`, { excluded_finding_ids: excludedList });
+      const { data } = await api.post(`/engagements/${id}/report`, { excluded_finding_ids: excludedList });
       toast.success('Report generated');
-      setGenerated(true);
+      setGenerated(data.revision_id);
+      setShowPreview(false);
     } catch (err) { toast.error(err.message); }
     setGenerating(false);
   };
 
   const handleDownload = (format) => {
-    window.open(`/api/engagements/${id}/report/download?format=${format}`, '_blank');
+    window.open(`/api/engagements/${id}/report/download?format=${format}&revision_id=${generated}`, '_blank');
   };
 
   const includedCount = findings.length - excluded.size;
@@ -81,7 +95,7 @@ export default function Report() {
             <span className="ml-2 text-sm font-normal text-text-muted">({includedCount} of {findings.length})</span>
           </h2>
           {findings.length > 0 && (
-            <button onClick={toggleAll} className="btn-ghost text-xs">
+            <button onClick={toggleAll} disabled={generating || previewLoading} className="btn-ghost text-xs">
               {excluded.size === findings.length ? 'Include all' : 'Exclude all'}
             </button>
           )}
@@ -97,6 +111,8 @@ export default function Report() {
                   key={f.id}
                   type="button"
                   onClick={() => toggleExclude(f.id)}
+                  aria-pressed={!isExcluded}
+                  disabled={generating || previewLoading}
                   className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg border text-left transition-colors ${
                     isExcluded
                       ? 'border-border bg-transparent opacity-50'
@@ -121,11 +137,11 @@ export default function Report() {
       {/* Actions */}
       <div className="card mb-4">
         <div className="flex flex-wrap gap-3">
-          <button onClick={loadPreview} disabled={previewLoading} className="btn-secondary flex items-center gap-2">
+          <button onClick={loadPreview} disabled={previewLoading || generating} className="btn-secondary flex items-center gap-2">
             {previewLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
             Preview
           </button>
-          <button onClick={handleGenerate} disabled={generating || includedCount === 0} className="btn-primary flex items-center gap-2">
+          <button onClick={handleGenerate} disabled={generating || previewLoading} className="btn-primary flex items-center gap-2">
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
             {generating ? 'Generating...' : 'Generate Report'}
           </button>
@@ -138,7 +154,7 @@ export default function Report() {
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
             <span className="text-sm font-medium">Preview</span>
             <div className="flex gap-2">
-              <button onClick={loadPreview} disabled={previewLoading} className="btn-ghost text-xs flex items-center gap-1">
+              <button onClick={loadPreview} disabled={previewLoading || generating} className="btn-ghost text-xs flex items-center gap-1">
                 <RefreshCw className={`w-3.5 h-3.5 ${previewLoading ? 'animate-spin' : ''}`} /> Refresh
               </button>
               <button onClick={() => setShowPreview(false)} className="btn-ghost text-xs flex items-center gap-1">
@@ -157,7 +173,7 @@ export default function Report() {
               className="w-full border-0"
               style={{ height: '720px' }}
               title="Report Preview"
-              sandbox="allow-same-origin"
+              sandbox=""
             />
           )}
         </div>

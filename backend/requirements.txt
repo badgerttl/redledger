@@ -9,3 +9,4 @@ markdown
 weasyprint
 python-libnmap
 aiofiles
+bleach==6.4.0

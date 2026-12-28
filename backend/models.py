@@ -1,6 +1,6 @@
 import datetime
 from sqlalchemy import (
-    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table,
+    Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, Table, LargeBinary,
 )
 from sqlalchemy.orm import relationship, backref
 from backend.database import Base
@@ -372,3 +372,16 @@ class ChatMessage(Base):
     role = Column(String(20), nullable=False)            # 'user' | 'assistant'
     content = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class ReportRevision(Base):
+    """Append-only rendered report revision; never rebuilt from live findings."""
+    __tablename__ = "report_revisions"
+
+    id = Column(String(36), primary_key=True)
+    engagement_id = Column(Integer, ForeignKey("engagements.id"), nullable=False, index=True)
+    created_at = Column(DateTime, default=_utcnow)
+    snapshot_json = Column(Text, nullable=False)
+    markdown = Column(Text, nullable=False)
+    html = Column(Text, nullable=False)
+    pdf = Column(LargeBinary, nullable=False)

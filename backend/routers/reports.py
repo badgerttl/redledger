@@ -1,4 +1,10 @@
 import base64
+import json
+import hashlib
+from datetime import datetime, timezone
+from uuid import uuid4
+
+import bleach
 import mimetypes
 from pathlib import Path
 from typing import Optional
@@ -12,8 +18,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, selectinload
 
 from backend.database import get_db
-from backend.data_paths import REPORT_DIR
-from backend.models import Engagement, Scope, ScopeEntry, Finding, ChecklistItem, Asset
+from backend.data_paths import REPORT_DIR, UPLOAD_DIR
+from backend.models import Engagement, Scope, ScopeEntry, Finding, ChecklistItem, Asset, ReportRevision
 
 router = APIRouter(tags=["reports"])
 
@@ -35,7 +41,13 @@ def _markdown_to_html(text) -> Markup:
         extensions=["extra", "nl2br", "sane_lists"],
         output_format="html",
     )
-    return Markup(html)
+    return Markup(bleach.clean(
+        html, tags=set(bleach.sanitizer.ALLOWED_TAGS) | {
+            "p", "br", "pre", "h1", "h2", "h3", "h4", "hr", "table",
+            "thead", "tbody", "tr", "th", "td", "span", "del",
+        }, attributes={"a": ["href", "title"]}, protocols={"https", "http", "mailto"},
+        strip=True,
+    ))
 
 
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
@@ -45,7 +57,12 @@ def _embed_screenshots(screenshots) -> list:
     """Convert Screenshot ORM objects → list of embed dicts for templates."""
     result = []
     for s in screenshots:
-        path = Path(s.file_path)
+        if isinstance(s, dict):
+            result.append(s)
+            continue
+        path = Path(s.file_path).resolve()
+        if not path.is_relative_to(UPLOAD_DIR.resolve()):
+            raise HTTPException(409, "Evidence is outside the upload directory")
         ext = path.suffix.lower()
         is_image = ext in _IMAGE_EXTS
         is_pdf = ext == ".pdf"
@@ -73,7 +90,7 @@ def _embed_screenshots(screenshots) -> list:
 
 
 def _html_env() -> Environment:
-    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
+    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
     env.filters["markdown"] = _markdown_to_html
     env.filters["embed_screenshots"] = _embed_screenshots
     return env
@@ -136,63 +153,139 @@ def _generate_markdown(engagement_id: int, db: Session, excluded_ids: list[int] 
     return template.render(**data)
 
 
+def _pdf_from_html(html: str) -> bytes:
+    from weasyprint import HTML
+    try:
+        from weasyprint.urls import URLFetcher
+    except ImportError:
+        from weasyprint import default_url_fetcher
+
+        def embedded_only(url, *args, **kwargs):
+            if not url.startswith("data:image/"):
+                raise ValueError("Report resource must be an embedded image")
+            return default_url_fetcher(url, *args, **kwargs)
+        fetcher = embedded_only
+    else:
+        fetcher = URLFetcher(allowed_protocols={"data"}, allow_redirects=False)
+    return HTML(string=html, url_fetcher=fetcher).write_pdf()
+
+
+def _revision(engagement_id: int, revision_id: str | None, db: Session):
+    if not db.get(Engagement, engagement_id):
+        raise HTTPException(404, "Engagement not found")
+    query = db.query(ReportRevision).filter(ReportRevision.engagement_id == engagement_id)
+    if revision_id:
+        query = query.filter(ReportRevision.id == revision_id)
+    revision = query.order_by(ReportRevision.created_at.desc(), ReportRevision.id.desc()).first()
+    if not revision:
+        raise HTTPException(404, "Report revision not found. Generate a report first.")
+    return revision
+
+
+def _snapshot(engagement_id, excluded, db):
+    data = _get_report_data(engagement_id, db, excluded_ids=excluded)
+    valid_ids = {fid for (fid,) in db.query(Finding.id).filter(Finding.engagement_id == engagement_id)}
+    if not set(excluded) <= valid_ids:
+        raise HTTPException(422, "Excluded finding does not belong to this engagement")
+
+    def columns(obj):
+        return {c.name: getattr(obj, c.name) for c in obj.__table__.columns} if obj else None
+
+    data["engagement"] = columns(data["engagement"])
+    data["scope"] = columns(data["scope"])
+    data["scope_entries"] = [columns(e) for e in data["scope_entries"]]
+    findings = []
+    for finding in data["findings"]:
+        item = columns(finding)
+        item["affected_assets"] = [columns(a) for a in finding.affected_assets]
+        item["screenshots"] = _embed_screenshots(finding.screenshots)
+        for source, evidence in zip(finding.screenshots, item["screenshots"]):
+            path = Path(source.file_path).resolve()
+            if not path.is_relative_to(UPLOAD_DIR.resolve()):
+                raise HTTPException(409, "Evidence is outside the upload directory")
+            try:
+                raw = path.read_bytes()
+            except OSError:
+                raise HTTPException(409, "Evidence is missing; restore it before generating a report")
+            evidence["sha256"] = hashlib.sha256(raw).hexdigest()
+            evidence["original_base64"] = base64.b64encode(raw).decode()
+            evidence["captured_at"] = str(source.created_at)
+
+        findings.append(item)
+    data["findings"] = findings
+    data["revision_id"] = str(uuid4())
+    data["generated_at"] = datetime.now(timezone.utc).isoformat()
+    data["excluded_finding_ids"] = sorted(set(excluded))
+    data["selected_finding_ids"] = [f["id"] for f in findings]
+    data["schema_version"] = 1
+    return data
+
+
 @router.post("/engagements/{engagement_id}/report")
 def generate_report(engagement_id: int, body: ReportGenerate = ReportGenerate(), db: Session = Depends(get_db)):
-    excluded = body.excluded_finding_ids or []
-    md_content = _generate_markdown(engagement_id, db, excluded_ids=excluded or None)
-
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    md_path = REPORT_DIR / f"engagement_{engagement_id}_report.md"
-    md_path.write_text(md_content)
-
-    return {"message": "Report generated", "formats": ["md", "html", "pdf"]}
+    data = _snapshot(engagement_id, body.excluded_finding_ids or [], db)
+    html = _html_env().get_template("report_template.html").render(**data)
+    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
+    markdown = env.get_template("report_template.md").render(**data)
+    pdf = _pdf_from_html(html)
+    revision = ReportRevision(
+        id=data["revision_id"], engagement_id=engagement_id,
+        snapshot_json=json.dumps(data, default=str), markdown=markdown, html=html, pdf=pdf,
+    )
+    db.add(revision)
+    db.commit()
+    return {"message": "Report generated", "formats": ["md", "html", "pdf"],
+            "revision_id": revision.id, "generated_at": data["generated_at"]}
 
 
 @router.get("/engagements/{engagement_id}/report/preview")
 def preview_report(
     engagement_id: int,
     excluded_ids: str = Query(""),
+    revision_id: str | None = None,
     db: Session = Depends(get_db),
 ):
-    excluded = [int(x) for x in excluded_ids.split(",") if x.strip()] if excluded_ids else None
-    html = _render_html(engagement_id, db, excluded_ids=excluded)
-    return Response(content=html, media_type="text/html")
+    if revision_id:
+        html = _revision(engagement_id, revision_id, db).html
+    elif excluded_ids:
+        # Compatibility for callers requesting an explicitly live draft preview.
+        try:
+            excluded = [int(x) for x in excluded_ids.split(",") if x.strip()]
+        except ValueError:
+            raise HTTPException(422, "excluded_ids must be comma-separated integers")
+        html = _html_env().get_template("report_template.html").render(**_snapshot(engagement_id, excluded, db))
+    else:
+        html = _revision(engagement_id, None, db).html
+    return Response(content=html, media_type="text/html", headers={
+        "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.get("/engagements/{engagement_id}/report/download")
 def download_report(
     engagement_id: int,
     format: str = Query("md"),
+    revision_id: str | None = None,
     db: Session = Depends(get_db),
 ):
-    if format == "md":
+    if format not in {"md", "html", "pdf"}:
+        raise HTTPException(400, "Unsupported format")
+    try:
+        revision = _revision(engagement_id, revision_id, db)
+    except HTTPException as error:
+        # Preserve existing Markdown artifacts without inventing other formats.
         path = REPORT_DIR / f"engagement_{engagement_id}_report.md"
-        if not path.exists():
-            raise HTTPException(404, "Report not generated yet. Generate it first.")
-        return FileResponse(path, filename=f"engagement_{engagement_id}_report.md", media_type="text/markdown")
-
-    if format == "html":
-        html = _render_html(engagement_id, db)
-        return Response(
-            content=html,
-            media_type="text/html",
-            headers={"Content-Disposition": f"attachment; filename=engagement_{engagement_id}_report.html"},
-        )
-
-    if format == "pdf":
-        try:
-            import weasyprint
-        except ImportError:
-            raise HTTPException(500, "weasyprint not installed — PDF export unavailable")
-        html = _render_html(engagement_id, db)
-        pdf_bytes = weasyprint.HTML(string=html).write_pdf()
-        return Response(
-            content=pdf_bytes,
-            media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename=engagement_{engagement_id}_report.pdf"},
-        )
-
-    raise HTTPException(400, f"Unsupported format: {format}")
+        if error.status_code == 404 and not revision_id and format == "md" and db.get(Engagement, engagement_id) and path.is_file():
+            return FileResponse(path, filename=path.name, media_type="text/markdown")
+        raise
+    content = {"md": revision.markdown, "html": revision.html, "pdf": revision.pdf}[format]
+    media_type = {"md": "text/markdown", "html": "text/html", "pdf": "application/pdf"}[format]
+    return Response(content=content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="engagement_{engagement_id}_{revision.id}.{format}"',
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+    })
 
 
 _SINGLE_FINDING_TEMPLATE = """\
@@ -378,7 +471,7 @@ def download_finding_report(
         except ImportError:
             raise HTTPException(500, "weasyprint not installed — PDF export unavailable")
         html, safe_title = _render_single_finding_html(finding_id, db)
-        pdf_bytes = weasyprint.HTML(string=html).write_pdf()
+        pdf_bytes = _pdf_from_html(html)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
