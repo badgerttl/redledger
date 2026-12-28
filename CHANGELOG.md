@@ -103,3 +103,9 @@
 - Show configured versus executed checks, provenance, skip reason totals and up
   to 200 affected paths. Distinguish excluded directories from skipped files.
 - Migration 7 retains old scan history without inventing missing diagnostics.
+
+### Error details and guided remediation
+
+- Added searchable diagnostic categories and locations to new scan history.
+- Added per-result remediation discussions with a message preview, model choice
+  and consent before every request. Migration 8 preserves existing results.

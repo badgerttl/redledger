@@ -14,7 +14,7 @@ from backend.migrations import migrate, preflight
 from backend.logging_security import configure_private_logging
 
 configure_private_logging()
-from backend.routers import auth
+from backend.routers import auth, remediation
 
 from backend.database import engine, Base, ensure_sqlite_schema
 
@@ -111,6 +111,7 @@ app.include_router(app_settings.router, prefix="/api")
 app.include_router(chat_history.router, prefix="/api")
 app.include_router(code_scanner.router, prefix="/api")
 app.include_router(semgrep.router, prefix="/api")
+app.include_router(remediation.router, prefix="/api")
 app.include_router(wstg.router, prefix="/api")
 
 FRONTEND_DIR = BASE_DIR.parent / "frontend" / "dist"

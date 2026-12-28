@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { useSettings } from '../context/SettingsContext';
 import { useCodeReviewScan } from '../context/CodeReviewScanContext';
 import MarkdownViewer from '../components/MarkdownViewer';
+import RemediationDiscussion from '../components/RemediationDiscussion';
 import SemgrepScanner from '../components/SemgrepScanner';
 import {
   ScanLine, ChevronDown, ChevronRight, FolderOpen, FileCode2,
@@ -375,6 +376,7 @@ function SemgrepTab({ engagementId }) {
                         </div>
                       )}
 
+                      <RemediationDiscussion engagementId={engagementId} resultId={f.id} />
                       {/* Code snippet */}
                       {f.lines && (
                         <pre className="mt-1 rounded-lg bg-input px-3 py-2 text-xs font-mono text-text-secondary overflow-x-auto whitespace-pre-wrap">

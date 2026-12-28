@@ -3,7 +3,7 @@ from sqlalchemy import text
 from backend.database import ensure_sqlite_schema
 from backend.security import migrate_credentials
 
-CURRENT_VERSION = 7
+CURRENT_VERSION = 8
 
 
 def preflight(engine):
@@ -73,3 +73,9 @@ def migrate(engine):
             if name not in columns:
                 connection.execute(text(f"ALTER TABLE semgrep_scans ADD COLUMN {name} {definition}"))
         connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (7, 'record Semgrep profiles settings coverage and bounded skip diagnostics')"))
+
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(semgrep_results)"))}
+        if "remediation_json" not in columns:
+            connection.execute(text("ALTER TABLE semgrep_results ADD COLUMN remediation_json TEXT NOT NULL DEFAULT '[]'"))
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (8, 'retain remediation conversations with individual review results')"))

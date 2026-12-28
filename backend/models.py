@@ -365,6 +365,7 @@ class ScanJobFile(Base):
 
 class SemgrepResult(Base):
     __tablename__ = "semgrep_results"
+    remediation_json = Column(Text, default="[]", nullable=False)
 
     id = Column(Integer, primary_key=True, index=True)
     engagement_id = Column(Integer, ForeignKey("engagements.id", ondelete="CASCADE"), nullable=False)

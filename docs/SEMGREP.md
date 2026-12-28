@@ -97,3 +97,28 @@ Administrators can choose **Delete** on one finished entry or **Clear finished
 history** for the current engagement. Clearing includes entries older than the
 100 shown. Confirming permanently removes the selected history and its settings
 and diagnostics. Queued and running jobs, saved results and uploaded files remain.
+
+## Error details
+
+Expand **Error details** on a history entry to filter by category or file.
+New records keep category totals and up to 500 entries. A location appears
+when supplied and matched to a relative file in the snapshot. Messages are
+standardized explanations. Raw scanner messages and source excerpts are omitted.
+Older entries only contain the original count. Deleting the history entry
+also removes these details.
+
+## Guided remediation discussions
+
+Expand a result and choose **Ask AI about remediation**. A discussion belongs
+to that individual result, independently of scan history. Engagement members
+can read it. Editors and administrators can send questions and clear it.
+Select a model, choose a guided question and review the outgoing messages.
+Each request requires explicit confirmation. The configured provider can be
+cloud-backed. The context consists of recognized category labels and CWE IDs,
+the current question, system instructions and up to three prior exchanges.
+Unrecognized categories without CWE IDs get general secure coding guidance.
+This panel does not send repository paths, source, raw result text or diagnostics.
+
+Migration 8 adds conversation storage to each result. A discussion holds up to
+20 replies. Clearing it retains the result. Deleting the result also deletes
+its discussion. Private database backups retain conversations and diagnostics.
