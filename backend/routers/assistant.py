@@ -6,7 +6,7 @@ import os
 from typing import Any, AsyncIterator
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -232,3 +232,13 @@ async def chat_completions(body: ChatRequest):
             "X-Accel-Buffering": "no",
         },
     )
+
+
+class EngagementChatRequest(ChatRequest):
+    thread_id: str | None = Field(default=None, max_length=36)
+
+
+@router.post('/engagements/{engagement_id}/chat')
+async def engagement_chat(engagement_id: int, body: EngagementChatRequest, request: Request):
+    from backend.engagement_chat import start_chat
+    return await start_chat(engagement_id, body, request)
