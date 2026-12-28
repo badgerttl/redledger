@@ -34,7 +34,7 @@ def test_scan_errors_are_bounded_scoped_and_sanitized():
         assert client.get(f'/api/engagements/{other}/semgrep/scans/{sid}/diagnostics').status_code == 422
 
 
-def test_remediation_is_explicit_scoped_and_never_sends_source(monkeypatch):
+def test_remediation_is_explicit_scoped_and_freeform(monkeypatch):
     sent = []
     async def reply(self, url, **kwargs):
         sent.append(kwargs['json'])
@@ -50,7 +50,8 @@ def test_remediation_is_explicit_scoped_and_never_sends_source(monkeypatch):
                                                   'path':'PRIVATE', 'message':'PRIVATE'}]).json()[0]
         path = root + f"/{result['id']}/remediation"
         assert client.get(f"/api/engagements/{other}/semgrep/{result['id']}/remediation").status_code == 422
-        body = {'model':'synthetic', 'revision':client.get(path).json()['revision'], 'action':'fix', 'consent': True}
+        body = {'model':'synthetic', 'revision':client.get(path).json()['revision'], 'question':'Explain the affected endpoint in my own words', 'consent': True,
+                'context_revision':client.post(path+'/context', json={}).json()['context_revision']}
         monkeypatch.setenv('REDLEDGER_AI_ENABLED', 'false')
         assert client.post(path, json=body).status_code == 403
         monkeypatch.setenv('REDLEDGER_AI_ENABLED', 'true')
@@ -59,9 +60,11 @@ def test_remediation_is_explicit_scoped_and_never_sends_source(monkeypatch):
         first = client.post(path, json=body)
         assert first.status_code == 200, first.text
         assert client.post(path, json=body).status_code == 409
-        body.update(revision=first.json()['revision'], action='test')
+        body.update(revision=first.json()['revision'], question='What would a regression test assert?')
         assert client.post(path, json=body).status_code == 200
-        assert len(sent) == 2 and 'PRIVATE' not in json.dumps(sent)
+        assert len(sent) == 2
+        assert sent[0]['messages'][-1]['content'] == 'Explain the affected endpoint in my own words'
+        assert 'PRIVATE' in sent[0]['messages'][1]['content']
         assert sent[-1]['messages'][-2]['content'] == 'Synthetic guidance'
         assert len(client.get(path).json()['history']) == 4
         assert 'Synthetic guidance' not in client.get(root).text
