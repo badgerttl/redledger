@@ -3,7 +3,7 @@ from sqlalchemy import text
 from backend.database import ensure_sqlite_schema
 from backend.security import migrate_credentials
 
-CURRENT_VERSION = 9
+CURRENT_VERSION = 10
 
 
 def preflight(engine):
@@ -101,3 +101,8 @@ def migrate(engine):
             connection.execute(text("UPDATE chat_messages SET thread_id=:id WHERE context_type=:kind AND context_id=:context AND thread_id IS NULL"),
                                {"id": thread_id, "kind": context_type, "context": context_id})
         connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (9, 'independent chat conversations with retained legacy history')"))
+
+    from backend.models import ChatRun
+    ChatRun.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (10, 'durable independent assistant generation runs')"))

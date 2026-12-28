@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.data_paths import REPORT_DIR, UPLOAD_DIR
-from backend.models import Engagement, Scope, Asset, Finding, Screenshot, EngagementMember, ReportRevision, ChatMessage, ChatThread, ReportReview, evidence_finding
+from backend.models import Engagement, Scope, Asset, Finding, Screenshot, EngagementMember, ReportRevision, ChatMessage, ChatThread, ChatRun, ReportReview, evidence_finding
 from backend.utils import seed_checklists
 
 router = APIRouter(tags=["engagements"])
@@ -142,6 +142,9 @@ def delete_engagement(engagement_id: int, db: Session = Depends(get_db)):
     eng = db.query(Engagement).filter(Engagement.id == engagement_id).first()
     if not eng:
         raise HTTPException(404, "Engagement not found")
+    from backend.chat_runs import ensure_no_active
+    ensure_no_active(db, engagement_id=engagement_id)
+    db.query(ChatRun).filter_by(engagement_id=engagement_id).delete(synchronize_session=False)
     disk_files = _engagement_disk_files(engagement_id, db)
     asset_ids = [asset.id for asset in eng.assets]
     db.query(ChatMessage).filter(or_(

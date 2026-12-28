@@ -14,7 +14,7 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
     import uuid
     from PIL import Image
     from fastapi.testclient import TestClient as AnonymousClient
-    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory, SemgrepScan
+    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory, SemgrepScan, ChatRun
     with TestClient(app) as client:
         with SessionLocal() as db:
             eng = Engagement(name="Synthetic recovery fixture")
@@ -45,6 +45,18 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
             login = reviewer.post('/api/auth/login', json={'username': username, 'password': 'Synthetic-reviewer-recovery-2026'})
             reviewer.headers['X-CSRF-Token'] = login.json()['csrf_token']
             assert reviewer.post(f'/api/engagements/{eid}/report/revisions/{revision}/reviews', json={'decision': 'approved', 'comment': 'Synthetic retained sign-off'}).status_code == 201
+    # Simulate a live snapshot captured while a reply is running. Restore retains its
+    # messages and startup explicitly marks the worker interrupted instead of losing it.
+    with SessionLocal() as db:
+        saved = db.query(ChatMessage).filter_by(thread_id=thread_id).one()
+        partial = ChatMessage(thread_id=thread_id, context_type='engagement', context_id=eid,
+                              role='assistant', content='Synthetic recovery partial reply')
+        db.add(partial)
+        db.flush()
+        db.add(ChatRun(id=str(uuid.uuid4()), thread_id=thread_id, engagement_id=eid, actor_id=1,
+                       request_id=str(uuid.uuid4()), model='synthetic', status='running',
+                       user_message_id=saved.id, assistant_message_id=partial.id))
+        db.commit()
     archive = tmp_path / "private.zip"
     destination = tmp_path / "restored"
     def run(*args):
@@ -83,7 +95,9 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
         "threads = client.get('/api/chat/engagement/" + str(eid) + "/threads').json(); "
         "assert any(t['title'] == 'Synthetic retained conversation' for t in threads); "
         "messages = client.get('/api/chat/engagement/" + str(eid) + "/threads/" + thread_id + "/messages').json(); "
-        "assert messages[0]['content'] == 'Synthetic thread recovery message'"]
+        "assert messages[0]['content'] == 'Synthetic thread recovery message'; "
+        "run = client.get('/api/assistant/engagements/" + str(eid) + "/threads/" + thread_id + "/runs/latest').json(); "
+        "assert run['status'] == 'interrupted'; assert run['content'] == 'Synthetic recovery partial reply'"]
     smoke = subprocess.run(smoke_command,
         env={**os.environ, "DATA_DIR": str(destination)}, capture_output=True, text=True)
     assert smoke.returncode == 0, smoke.stderr

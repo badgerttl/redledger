@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import ChatMessage, ChatThread
+from backend.models import ChatMessage, ChatThread, ChatRun
 
 router = APIRouter(tags=["chat"])
 VALID_CONTEXT_TYPES = {"engagement", "asset"}
@@ -34,8 +34,13 @@ def serialize_messages(rows):
 
 
 def serialize_thread(row):
+    from sqlalchemy.orm import object_session
+    from backend.chat_runs import serialize
+    db = object_session(row)
+    run = db.query(ChatRun).filter_by(thread_id=row.id).order_by(ChatRun.created_at.desc(), ChatRun.id.desc()).first()
+    latest = serialize(db, run, content=False) if run else None
     return {"id": row.id, "title": row.title, "is_legacy": row.is_legacy,
-            "created_at": row.created_at, "updated_at": row.updated_at}
+            "created_at": row.created_at, "updated_at": row.updated_at, "latest_run": latest}
 
 
 def find_thread(db, context_type, context_id, thread_id):
@@ -98,11 +103,19 @@ def append_chat(context_type: str, context_id: int, messages: list[MessageIn], d
     validate_context(context_type)
     if not messages:
         return []
-    return save_messages(db, legacy_thread(db, context_type, context_id, create=True), messages)
+    thread = legacy_thread(db, context_type, context_id, create=True)
+    from backend.chat_runs import ensure_no_active
+    ensure_no_active(db, thread_id=thread.id)
+    return save_messages(db, thread, messages)
 
 
 @router.delete(ROOT)
 def clear_chat(context_type: str, context_id: int, db: Session = Depends(get_db)):
+    thread = legacy_thread(db, context_type, context_id)
+    if thread:
+        from backend.chat_runs import ensure_no_active
+        ensure_no_active(db, thread_id=thread.id)
+        db.query(ChatRun).filter_by(thread_id=thread.id).delete(synchronize_session=False)
     deleted = legacy_messages(db, context_type, context_id).delete(synchronize_session=False)
     db.commit()
     return {"deleted": deleted}
@@ -143,6 +156,9 @@ def rename_thread(context_type: str, context_id: int, thread_id: str, body: Thre
 @router.delete(ROOT + "/threads/{thread_id}")
 def delete_thread(context_type: str, context_id: int, thread_id: str, db: Session = Depends(get_db)):
     row = find_thread(db, context_type, context_id, thread_id)
+    from backend.chat_runs import ensure_no_active
+    ensure_no_active(db, thread_id=row.id)
+    db.query(ChatRun).filter_by(thread_id=row.id).delete(synchronize_session=False)
     deleted = db.query(ChatMessage).filter_by(thread_id=row.id).delete(synchronize_session=False)
     db.delete(row)
     db.commit()
@@ -158,4 +174,6 @@ def get_thread_messages(context_type: str, context_id: int, thread_id: str, db: 
 @router.post(ROOT + "/threads/{thread_id}/messages", status_code=201)
 def append_thread_messages(context_type: str, context_id: int, thread_id: str, messages: list[MessageIn], db: Session = Depends(get_db)):
     row = find_thread(db, context_type, context_id, thread_id)
+    from backend.chat_runs import ensure_no_active
+    ensure_no_active(db, thread_id=row.id)
     return save_messages(db, row, messages)

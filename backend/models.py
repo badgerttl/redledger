@@ -417,6 +417,29 @@ class ChatMessage(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
+class ChatRun(Base):
+    """Durable assistant output independent of browser navigation."""
+    __tablename__ = "chat_runs"
+    id = Column(String(36), primary_key=True)
+    thread_id = Column(String(36), ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False, index=True)
+    engagement_id = Column(Integer, ForeignKey("engagements.id"), nullable=False, index=True)
+    actor_id = Column(Integer, nullable=False)
+    request_id = Column(String(36), nullable=False)
+    model = Column(String(200), nullable=False)
+    status = Column(String(20), nullable=False, default="queued")
+    user_message_id = Column(Integer, nullable=False)
+    assistant_message_id = Column(Integer, nullable=False)
+    error = Column(Text, nullable=False, default="")
+    lookup_json = Column(Text, nullable=False, default="null")
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+    updated_at = Column(DateTime, nullable=False, default=_utcnow)
+    __table_args__ = (
+        Index("uq_chat_run_request", "thread_id", "request_id", unique=True),
+        Index("uq_chat_run_active", "thread_id", unique=True,
+              sqlite_where=text("status IN ('queued', 'running')")),
+    )
+
+
 class ReportRevision(Base):
     """Append-only rendered report revision; never rebuilt from live findings."""
     __tablename__ = "report_revisions"

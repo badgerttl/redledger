@@ -43,9 +43,12 @@ async def lifespan(_app: FastAPI):
     cleanup_orphaned_jobs()
     from backend import semgrep_runner
     semgrep_runner.recover_interrupted()
+    from backend import chat_runs
+    chat_runs.recover_interrupted()
     try:
         yield
     finally:
+        await chat_runs.shutdown()
         await semgrep_runner.shutdown()
 
 
