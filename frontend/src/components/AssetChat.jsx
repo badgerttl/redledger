@@ -81,6 +81,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [shareAssetContext, setShareAssetContext] = useState(false);
 
   const scrollRef = useRef(null);
   const stickRef = useRef(true);
@@ -105,6 +106,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
   useEffect(() => {
     stickRef.current = true;
     setMessages([]);
+    setShareAssetContext(false);
     api.get(`/chat/asset/${assetId}`)
       .then(({ data }) => setMessages(data))
       .catch(() => {});
@@ -217,7 +219,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
     setLoading(true);
     setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
 
-    const systemText = buildSystemPrompt(asset, linkedFindings, linkedCredentials, notes);
+    const systemText = shareAssetContext ? buildSystemPrompt(asset, linkedFindings, linkedCredentials, notes) : 'Assist with the user-provided assessment context. No asset records have been included.';
     const apiMessages = [
       { role: 'system', content: systemText },
       ...nextMessages.map(({ role, content }) => ({ role, content })),
@@ -358,6 +360,10 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
         </div>
       </div>
 
+      <div className="card text-sm space-y-2">
+        <p>Sending shares your message and this chat history with the AI provider configured by your administrator. Chat history is saved on the RedLedger server.</p>
+        <label className="flex items-start gap-2"><input type="checkbox" checked={shareAssetContext} onChange={e => setShareAssetContext(e.target.checked)} disabled={loading} /><span>Also share this asset’s details, linked finding summaries, credential metadata (without secret values), and notes.</span></label>
+      </div>
       {/* Chat panel */}
       <div className="card flex flex-col" style={{ height: '480px' }}>
         {/* Messages */}
@@ -370,7 +376,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
             <p className="py-8 text-center text-sm text-text-muted">
               Ask about attack vectors, enumeration steps, or testing ideas for this asset.
               <br />
-              <span className="text-2xs">Messages sent only to your local LLM — select text to save as a note.</span>
+              <span className="text-2xs">Select text to save as a note. Review the sharing controls before sending.</span>
             </p>
           )}
           {messages.map((m, i) => {

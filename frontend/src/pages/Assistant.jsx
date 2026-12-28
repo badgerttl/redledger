@@ -104,7 +104,7 @@ export default function Assistant() {
       });
     } catch {
       setModels([]);
-      toast.error('Could not load models (is LLM_PROXY_URL set and the local server up?)');
+      toast.error('AI is disabled or unavailable. Ask your administrator to review AI sharing settings.');
     } finally {
       setModelsLoading(false);
     }
@@ -385,20 +385,21 @@ export default function Assistant() {
             <MessageSquare className="h-6 w-6 text-accent" />
             Assistant
           </h1>
+          <p className="mt-1 text-sm text-text-secondary">Sending shares your message, chat history, and configured system instructions with the administrator-selected AI provider. Review sensitive content before sending.</p>
           <p className="mt-0.5 text-sm text-text-muted">
             {llmConnected ? (
               engagementLabel ? (
                 <>
                   Chat for <span className="font-medium text-text-secondary">{engagementLabel}</span> is saved in
-                  this browser only.
+                  the RedLedger server.
                 </>
               ) : (
-                <>{"This engagement's chat is saved in this browser only."}</>
+                <>{"This engagement's chat is saved in the RedLedger server."}</>
               )
             ) : engagementLabel ? (
               <>
                 Chat for <span className="font-medium text-text-secondary">{engagementLabel}</span> is saved in
-                this browser only. Could not reach a local model — set{' '}
+                the RedLedger server. AI is disabled or unavailable — configure{' '}
                 <span className="font-mono text-2xs">LLM_PROXY_URL</span> on the server (e.g.{' '}
                 <span className="font-mono text-2xs">http://127.0.0.1:11434</span> for{' '}
                 <span className="font-mono text-2xs">Ollama</span>,{' '}
@@ -409,7 +410,7 @@ export default function Assistant() {
               </>
             ) : (
               <>
-                Chat is saved per engagement in this browser. Could not reach a local model — set{' '}
+                Chat is saved per engagement on the RedLedger server. AI is disabled or unavailable — configure{' '}
                 <span className="font-mono text-2xs">LLM_PROXY_URL</span> on the server (e.g.{' '}
                 <span className="font-mono text-2xs">http://127.0.0.1:11434</span> for{' '}
                 <span className="font-mono text-2xs">Ollama</span>,{' '}
