@@ -23,7 +23,7 @@ import shutil
 import tempfile
 import uuid
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
@@ -44,6 +44,32 @@ from backend.models import (
 router = APIRouter(tags=["engagement_io"])
 
 EXPORT_FORMAT_VERSION = "1"
+MAX_IMPORT_BYTES = 256 * 1024 * 1024
+
+
+def _archive_path(root: Path, value: str) -> Path:
+    if not isinstance(value, str) or not value:
+        raise HTTPException(400, "Missing archive file reference")
+    relative = PurePosixPath(value)
+    if relative.is_absolute() or ".." in relative.parts or "\\" in value:
+        raise HTTPException(400, "Unsafe archive file reference")
+    path = (root / value).resolve()
+    if not path.is_relative_to(root.resolve()) or not path.is_file():
+        raise HTTPException(400, "Referenced archive file is missing")
+    return path
+
+
+def _validate_archive_files(manifest: dict, root: Path) -> None:
+    for section in ("assets", "findings"):
+        for record in manifest.get(section, []):
+            for screenshot in record.get("screenshots", []):
+                _archive_path(root, screenshot.get("zip_path"))
+    for report in manifest.get("reports", []):
+        _archive_path(root, report.get("zip_path"))
+        name = report.get("filename", "")
+        if name and (Path(name).name != name or "\\" in name):
+            raise HTTPException(400, "Unsafe report filename")
+
 
 
 # ── helpers ───────────────────────────────────────────────────────────
@@ -93,9 +119,8 @@ def _register_engagement_screenshot_files(
     for sc in rows:
         p = Path(sc.file_path)
         if not p.is_file():
-            id_to_zip[sc.id] = None
-            continue
-        zip_name = f"files/{p.name}"
+            raise HTTPException(409, "Evidence file is missing; export aborted")
+        zip_name = f"files/{sc.id}_{p.name}"
         if zip_name not in seen_zip:
             files_to_include.append((p, zip_name))
             seen_zip.add(zip_name)
@@ -284,7 +309,7 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
             try:
                 zf.write(disk_path, zip_name)
             except OSError:
-                pass  # skip missing files — already noted by zip_path being None
+                raise HTTPException(409, "An export file could not be read; export aborted")
     buf.seek(0)
 
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in eng.name)[:50]
@@ -304,13 +329,29 @@ async def import_engagement(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
-    content = await file.read()
+    content = await file.read(MAX_IMPORT_BYTES + 1)
+    if len(content) > MAX_IMPORT_BYTES:
+        raise HTTPException(413, "Archive exceeds import size limit")
     if not zipfile.is_zipfile(io.BytesIO(content)):
         raise HTTPException(400, "Uploaded file is not a valid zip archive")
 
     tmpdir = Path(tempfile.mkdtemp(prefix="redledger_import_"))
+    created_paths = []
+    db.info["import_created_paths"] = created_paths
+    succeeded = False
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            names = zf.namelist()
+            if len(names) != len(set(names)):
+                raise HTTPException(400, "Duplicate archive members")
+            if sum(info.file_size for info in zf.infolist()) > MAX_IMPORT_BYTES:
+                raise HTTPException(413, "Expanded archive exceeds import size limit")
+            for member in zf.infolist():
+                path = PurePosixPath(member.filename)
+                if path.is_absolute() or ".." in path.parts or "\\" in member.filename:
+                    raise HTTPException(400, "Unsafe archive member")
+                if (member.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise HTTPException(400, "Archive symlinks are not supported")
             zf.extractall(tmpdir)
 
         manifest_path = tmpdir / "manifest.json"
@@ -321,13 +362,22 @@ async def import_engagement(
         if str(manifest.get("version")) != EXPORT_FORMAT_VERSION:
             raise HTTPException(400, f"Unsupported export version: {manifest.get('version')!r}")
 
-        return _do_import(db, manifest, tmpdir)
+        _validate_archive_files(manifest, tmpdir)
+        result = _do_import(db, manifest, tmpdir)
+        succeeded = True
+        return result
 
     except HTTPException:
+        db.rollback()
         raise
     except Exception as exc:
-        raise HTTPException(400, f"Import failed: {exc}") from exc
+        db.rollback()
+        raise HTTPException(400, "Import failed validation; no database changes committed") from exc
     finally:
+        if not succeeded:
+            for path in created_paths:
+                path.unlink(missing_ok=True)
+        db.info.pop("import_created_paths", None)
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
@@ -527,25 +577,22 @@ def _do_import(db: Session, manifest: dict, tmpdir: Path) -> dict:
             notes=al.get("notes", ""),
         ))
 
-    db.commit()
-    db.refresh(eng)
-
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     for rd in manifest.get("reports", []):
         zp = rd.get("zip_path")
-        if not zp:
-            continue
-        src = tmpdir / zp
-        if not src.exists():
-            continue
+        src = _archive_path(tmpdir, zp)
         fname = rd.get("filename") or Path(zp).name
         m = re.match(r"^engagement_\d+_(.+)$", fname)
         dst = REPORT_DIR / (f"engagement_{eng.id}_{m.group(1)}" if m else f"engagement_{eng.id}_{fname}")
+        if dst.exists():
+            raise HTTPException(409, "Report destination already exists")
+        db.info["import_created_paths"].append(dst)
         try:
             shutil.copy2(src, dst)
         except OSError:
-            pass
+            raise HTTPException(400, "Could not restore report file")
 
+    db.commit()
     return {
         "id": eng.id,
         "name": eng.name,
@@ -566,21 +613,20 @@ def _import_screenshot(
     caption = sd.get("caption", "")
 
     if not zip_path:
-        return
+        raise HTTPException(400, "Evidence file is absent from archive")
 
-    src = tmpdir / zip_path
-    if not src.exists():
-        return
+    src = _archive_path(tmpdir, zip_path)
 
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     ext = Path(original_filename).suffix or ".bin"
     stored_name = f"{uuid.uuid4().hex}{ext}"
     dest = UPLOAD_DIR / stored_name
 
+    db.info["import_created_paths"].append(dest)
     try:
         shutil.copy2(src, dest)
     except OSError:
-        return
+        raise HTTPException(400, "Could not restore evidence file")
 
     sc = Screenshot(
         asset_id=asset_id,
