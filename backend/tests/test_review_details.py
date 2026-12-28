@@ -34,7 +34,7 @@ def test_scan_errors_are_bounded_scoped_and_sanitized():
         assert client.get(f'/api/engagements/{other}/semgrep/scans/{sid}/diagnostics').status_code == 422
 
 
-def test_remediation_is_explicit_scoped_and_freeform(monkeypatch):
+def test_remediation_is_direct_scoped_and_freeform(monkeypatch):
     sent = []
     async def reply(self, url, **kwargs):
         sent.append(kwargs['json'])
@@ -50,8 +50,7 @@ def test_remediation_is_explicit_scoped_and_freeform(monkeypatch):
                                                   'path':'PRIVATE', 'message':'PRIVATE'}]).json()[0]
         path = root + f"/{result['id']}/remediation"
         assert client.get(f"/api/engagements/{other}/semgrep/{result['id']}/remediation").status_code == 422
-        body = {'model':'synthetic', 'revision':client.get(path).json()['revision'], 'question':'Explain the affected endpoint in my own words', 'consent': True,
-                'context_revision':client.post(path+'/context', json={}).json()['context_revision']}
+        body = {'model':'synthetic', 'revision':client.get(path).json()['revision'], 'question':'Explain the affected endpoint in my own words'}
         monkeypatch.setenv('REDLEDGER_AI_ENABLED', 'false')
         assert client.post(path, json=body).status_code == 403
         monkeypatch.setenv('REDLEDGER_AI_ENABLED', 'true')

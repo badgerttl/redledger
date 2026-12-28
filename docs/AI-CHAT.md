@@ -1,0 +1,85 @@
+# AI conversations
+
+Choose the shared model once in **Settings → AI chat → Chat model**, then select
+**Save chat model**. The engagement assistant, asset assistant and finding
+discussions use that setting. Model selection is no longer a step in each chat.
+An administrator manages this application setting. **Refresh models** reloads the
+list from the configured provider.
+
+AI still requires the server administrator to set `REDLEDGER_AI_ENABLED=true`
+and configure `LLM_PROXY_URL`. The provider may be local or cloud-backed. Sending
+a message shares its conversation context with that provider; provider retention
+rules apply. Disabling AI on the server stops new AI requests.
+
+## Separate conversations in the assistant
+
+Open an engagement's **Assistant** and choose **New chat** for a new topic. Type a
+message and press **Enter** or **Send**; use **Shift+Enter** for a new line. Each
+conversation has its own saved history, so a new topic does not clear another.
+The first message supplies a title, and the rename control lets you change it.
+
+Use the conversation list to return to a topic. The selected conversation is
+reflected in the URL, so a link or reload can return to it. Drafts are retained
+while switching conversations in the current page session. Stop an active reply
+before switching chats; separate conversation histories do not imply parallel
+model generations in the same page.
+
+Deleting a conversation removes only that conversation and its messages, after
+confirmation. Other chats remain. Conversation access follows the engagement's
+existing permissions: viewers can read; editors and administrators can write.
+Histories are shared with authorized engagement members.
+
+Existing assistant history appears as **Previous conversation** after upgrade.
+Migration 9 adds conversation records and a message-to-conversation link without
+rewriting original message IDs, content or timestamps. Legacy chat API routes
+continue to address the previous conversation. Complete private recovery backups
+preserve all conversations; legacy engagement transfer ZIPs remain incomplete.
+
+## Discuss an individual finding
+
+Expand a Semgrep result and choose **Discuss finding with AI**. Select the matching
+uploaded repository when source context is needed, then ask your question. For
+example: “Which endpoint reaches this handler, and where is it registered?”
+Press **Enter** or **Send** directly. There is no required preview or sharing
+checkbox before each message. **Conversation context** explains what is attached.
+
+The initial model context contains the finding, its location, an excerpt from the
+affected source file, repository paths and recent conversation history. The model
+can search and read related files as needed to trace imports, callers, middleware
+and route registrations. It does not receive the entire repository upfront and
+cannot execute repository code. Expand **Repository lookups** on a reply to see
+the searches and file reads it requested.
+
+The shared uploaded-repository library remains administrator-only. Editors can
+chat about findings without repository access. Replies may quote source and are
+visible to engagement members. Uploaded source may differ from the version used
+for the scan; select the matching repository and verify the reported location.
+See [Semgrep source-context limits](SEMGREP.md#finding-discussions-and-repository-context)
+for exclusions, lookup budgets and model requirements.
+
+## Replies and long answers
+
+Replies render Markdown, including inline code and fenced code blocks with copy
+controls. Long code blocks scroll horizontally instead of being clipped.
+
+Finding discussions request up to 8,192 output tokens per model response. If the
+provider reports `finish_reason: length`, RedLedger automatically requests up to
+two continuations and retains the combined answer. If it is still incomplete,
+or a continuation fails after useful text has arrived, the partial answer is
+retained and **Continue reply** lets you ask for the rest. Provider output and
+context limits still apply; the app cannot infer truncation when a provider
+incorrectly reports a completed response.
+
+Finding discussions no longer stop after 20 replies. Saved history is retained;
+up to three previous exchanges are included in each new finding request, so long
+conversations may need a reminder of earlier details. The engagement assistant
+fits its outgoing history to the configured context budget and reports when older
+messages are left out.
+
+## Asset assistant
+
+The asset assistant uses the same model selected in Settings. It sends your
+message and its chat history directly. Its optional asset-context checkbox adds
+asset details, linked finding summaries, credential metadata without secret
+values, and notes. This checkbox is not required to send a message. Leave it off
+when that additional context is unnecessary.

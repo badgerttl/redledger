@@ -323,13 +323,13 @@ function SemgrepTab({ engagementId }) {
             {isExpanded && (
               <div className="divide-y divide-border border-t border-border">
                 {items.map((f) => (
-                  <div key={f.id} className="px-4 py-3 flex gap-3 group">
+                  <div key={f.id} className="px-4 py-3 flex flex-wrap gap-3 group sm:flex-nowrap">
                     <div className="shrink-0 pt-0.5">
                       <span className={`rounded border px-1.5 py-0.5 text-2xs font-medium uppercase ${semgrepSevCls(f.severity)}`}>
                         {f.severity || 'INFO'}
                       </span>
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="order-3 w-full min-w-0 space-y-1.5 sm:order-none sm:w-auto sm:flex-1">
                       <span className="block text-sm text-text-primary">{f.message}</span>
 
                       {/* Location + rule */}
@@ -387,7 +387,7 @@ function SemgrepTab({ engagementId }) {
                     <button
                       type="button"
                       onClick={() => deleteFinding(f.id)}
-                      className="shrink-0 self-start rounded-lg p-1 text-text-muted opacity-0 group-hover:opacity-100 transition-all hover:bg-input hover:text-red-500"
+                      className="ml-auto shrink-0 self-start rounded-lg p-1 text-text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all hover:bg-input hover:text-red-500 sm:ml-0"
                       title="Delete finding"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

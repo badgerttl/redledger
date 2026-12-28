@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
@@ -7,7 +7,7 @@ from backend.models import Setting
 
 router = APIRouter(tags=["settings"])
 
-KNOWN_KEYS = {"assistant_system_prompt", "findings_gen_instructions", "assistant_context_limit", "code_review_system_prompt"}
+KNOWN_KEYS = {"assistant_model", "assistant_system_prompt", "findings_gen_instructions", "assistant_context_limit", "code_review_system_prompt"}
 
 
 def _all_settings(db: Session) -> dict:
@@ -24,6 +24,7 @@ def get_settings(db: Session = Depends(get_db)):
 
 
 class SettingsPatch(BaseModel):
+    assistant_model: str | None = Field(default=None, max_length=200)
     assistant_system_prompt: str | None = None
     findings_gen_instructions: str | None = None
     assistant_context_limit: str | None = None

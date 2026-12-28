@@ -121,3 +121,19 @@
 - Fix the finding chat Send button silently staying disabled behind preview and
   sharing prerequisites. Send now opens the preview and displays the missing
   step, with keyboard focus for required controls and errors beside the button.
+
+### Direct chat and separate assistant conversations
+
+- Move chat model selection to **Settings → AI chat**, shared by the engagement
+  assistant, asset assistant and finding discussions. Preserve server-level AI opt-in.
+- Replace required finding previews and per-message sharing checkboxes with direct
+  Send/Enter and a normal conversation layout. Optional asset context remains optional.
+- Render finding replies as Markdown and code blocks; raise the output allowance
+  to 8,192 tokens and follow provider-reported truncation with up to two automatic
+  continuations. Retain useful partial answers and offer Continue reply when needed.
+- Remove the finding conversation's 20-reply cap while retaining bounded outgoing context.
+- Add multiple named conversations to the engagement assistant, with New chat,
+  independent histories, rename/delete and URL selection. Migration 9 preserves
+  existing messages in Previous conversation and retains legacy API compatibility.
+- Include new conversations in private recovery and asset/engagement deletion cleanup;
+  verify authorization, upgrade and restore with synthetic fixtures.

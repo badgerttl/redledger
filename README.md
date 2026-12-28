@@ -45,7 +45,7 @@ bootstrap password from the deployment environment and recreate the container.
 | Assets and credentials | Asset hierarchy, notes, tags, linked findings; encrypted and masked credential values with explicit audited reveal and support for vault references |
 | Existing workflows | Tool output, Nmap XML and Burp imports, phase checklists, guides, payload references and the existing code-review workspace |
 | Personalization | Existing themes, accent colors and customization; grouped navigation and responsive layouts |
-| Optional AI | Assistant and existing AI workflows, disabled until explicitly enabled for a configured provider |
+| Optional AI | Separate assistant conversations and repository-aware finding chat, with a shared model in Settings; disabled until explicitly enabled |
 
 ### Work through findings without losing context
 
@@ -144,6 +144,7 @@ configure `REDLEDGER_CORS_ORIGINS=http://localhost:5173` on the loopback backend
 - [Upgrade and rollback](docs/UPGRADE.md)
 - [Private recovery](docs/RECOVERY.md) and [security](docs/SECURITY.md)
 - [Remediation](docs/LIFECYCLE.md), [evidence](docs/EVIDENCE.md) and [reports](docs/REPORTS.md)
+- [AI chat, shared model settings and separate conversations](docs/AI-CHAT.md)
 - [Themes, port hints and phase-guide customization](docs/CUSTOMIZATION.md)
 - [Changelog](CHANGELOG.md) and [implementation roadmap](ROADMAP.md)
 

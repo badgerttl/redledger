@@ -190,7 +190,8 @@ the repository-aware discussion below.
 - [x] Replace the question selector with an open-ended question and follow-up box.
 - [x] Start with the finding, affected source excerpt and repository folder paths.
 - [x] Allow read-only, on-demand searches and file reads to trace related code.
-- [x] Preview source sharing, require per-turn consent and reject changed source.
+- [x] Initially add source previews and per-turn consent; superseded by direct
+  sending in the chat refinement below. Requests still use local source snapshots.
 - [x] Preserve engagement authorization and administrator-only repository access.
 - [x] Prove cross-file route tracing, symlink isolation and provider-failure retention
   through FastAPI with synthetic repositories and a mock provider.
@@ -203,10 +204,32 @@ Limitations: tool support and answer quality depend on the configured model.
 Uploaded source may differ from the scanned revision. File exclusions and lookup
 budgets are disclosed in the UI and [SEMGREP.md](docs/SEMGREP.md).
 
-## Finding chat send-button correction
+## Finding chat send-button correction (superseded by direct chat)
 
 - [x] Reproduce Send staying disabled after selecting a model and typing a question.
 - [x] Make Send open the context preview and explain missing confirmation instead
   of silently disabling the action; focus missing model/question/consent controls.
 - [x] Preserve explicit sharing consent and drafts after provider errors.
 - [x] Verify the workflow at 390px and 1440px with a synthetic browser regression.
+
+## Direct chat and separate conversations
+
+- [x] Share one saved **Settings → AI chat** model across engagement, asset and
+  finding chats; preserve the server-level AI enable/disable control.
+- [x] Send finding messages with Enter/Send without required previews or checkboxes;
+  show attached-context information separately from the send action.
+- [x] Render Markdown/code and preserve complete long replies: 8,192-token requests,
+  two automatic length-limit continuations, retained partials and Continue reply.
+- [x] Remove the 20-reply cap while retaining bounded outgoing finding context.
+- [x] Add a main-assistant conversation list, New chat, rename/delete and URL selection;
+  preserve independent histories and page-session drafts when switching topics.
+- [x] Add migration 9 and retain original message IDs/content/timestamps in Previous
+  conversation; keep legacy chat APIs compatible.
+- [x] Verify thread independence, context authorization, cleanup, legacy upgrade and
+  complete private recovery through five focused synthetic backend tests.
+- [x] Pass all 81 backend tests and 12 browser suites; review desktop/narrow UI.
+  Add and pass a composer-visibility regression after final visual review.
+- [x] Update port 8765 with the additive migration, retain existing data/provider
+  configuration, save a private pre-upgrade database snapshot, and verify health.
+
+Usage and provider limits are documented in [AI-CHAT.md](docs/AI-CHAT.md).

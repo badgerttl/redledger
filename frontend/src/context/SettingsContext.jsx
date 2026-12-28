@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import api from '../api/client';
 
 const DEFAULT_SETTINGS = {
+  assistant_model: '',
   assistant_system_prompt: '',
   findings_gen_instructions: '',
   assistant_context_limit: '',

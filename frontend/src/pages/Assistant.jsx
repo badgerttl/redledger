@@ -1,9 +1,10 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { NavLink, useParams } from 'react-router-dom';
+import { NavLink, useParams, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import api from '../api/client';
 import toast from 'react-hot-toast';
-import { MessageSquare, Send, Trash2, RefreshCw, Settings, Square, StickyNote } from 'lucide-react';
+import { MessageSquare, Send, Trash2, RefreshCw, Settings, Square, StickyNote, Plus, Pencil } from 'lucide-react';
+import ConfirmDialog from '../components/ConfirmDialog';
 import MarkdownViewer from '../components/MarkdownViewer';
 import AssistantAddNoteToAssetModal from '../components/AssistantAddNoteToAssetModal';
 import ContextUsageDonut from '../components/ContextUsageDonut';
@@ -40,11 +41,33 @@ function isChatNearBottom(el) {
 
 export default function Assistant() {
   const { id: engagementId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const threadId = searchParams.get('chat') || '';
+  const threadRoot = `/chat/engagement/${engagementId}/threads`;
+  const [threads, setThreads] = useState([]);
+  const [threadsLoading, setThreadsLoading] = useState(true);
+  const [threadsError, setThreadsError] = useState('');
+  const [threadBusy, setThreadBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [renaming, setRenaming] = useState(false);
+  const [titleInput, setTitleInput] = useState('');
+  const drafts = useRef({});
+  const activeKey = `${engagementId}:${threadId}`;
+  const activeKeyRef = useRef(activeKey);
+  activeKeyRef.current = activeKey;
+  const activeThread = threads.find(thread => thread.id === threadId);
+  const selectThread = (id, replace = false) => {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (id) next.set('chat', id); else next.delete('chat');
+      return next;
+    }, { replace });
+  };
   const { current, selectEngagement } = useEngagement();
   const { settings } = useSettings();
 
   const [models, setModels] = useState([]);
-  const [model, setModel] = useState(() => localStorage.getItem(ASSISTANT_MODEL_STORAGE_KEY) || '');
+  const model = settings.assistant_model || localStorage.getItem(ASSISTANT_MODEL_STORAGE_KEY) || '';
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -81,20 +104,33 @@ export default function Assistant() {
   }, []);
 
   useEffect(() => {
-    if (!engagementId) {
-      setMessages([]);
-      return;
-    }
-    stickToBottomRef.current = true;
-    setMessages([]);
+    if (!engagementId) return;
     let cancelled = false;
-    setHistoryError(''); setHistoryLoading(true);
-    api.get(`/chat/engagement/${engagementId}`)
+    setThreadsLoading(true); setThreadsError('');
+    api.get(threadRoot).then(({ data }) => {
+      if (cancelled) return;
+      setThreads(data);
+      if (!searchParams.get('chat') && data.length) selectThread(data[0].id, true);
+    }).catch(() => { if (!cancelled) setThreadsError('Conversations could not be loaded. Retry before sending.'); })
+      .finally(() => { if (!cancelled) setThreadsLoading(false); });
+    return () => { cancelled = true; };
+  }, [engagementId, historyReload]);
+
+  useEffect(() => {
+    chatAbortRef.current?.abort();
+    setLoading(false); setRenaming(false); setNoteSelectionUi(null);
+    setInput(drafts.current[activeKey] || '');
+    stickToBottomRef.current = true;
+    setMessages([]); setHistoryError('');
+    if (!engagementId || !threadId) { setHistoryLoading(false); return; }
+    let cancelled = false;
+    setHistoryLoading(true);
+    api.get(`${threadRoot}/${threadId}/messages`)
       .then(({ data }) => { if (!cancelled) setMessages(data); })
       .catch(() => { if (!cancelled) setHistoryError('Chat history could not be loaded. Retry before sending.'); })
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
-  }, [engagementId, historyReload]);
+  }, [engagementId, threadId, historyReload]);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -102,13 +138,7 @@ export default function Assistant() {
       const { data } = await api.get('/assistant/models');
       const list = data?.data ?? [];
       setModels(list);
-      const ids = list.map((m) => m.id).filter(Boolean);
-      setModel((prev) => {
-        if (prev && ids.includes(prev)) return prev;
-        const first = ids[0] || '';
-        if (first) localStorage.setItem(ASSISTANT_MODEL_STORAGE_KEY, first);
-        return first;
-      });
+
     } catch {
       setModels([]);
       toast.error('AI is disabled or unavailable. Ask your administrator to review AI sharing settings.');
@@ -191,21 +221,38 @@ export default function Assistant() {
     return () => document.removeEventListener('selectionchange', onSel);
   }, []);
 
-  const persistModel = (id) => {
-    setModel(id);
-    if (id) localStorage.setItem(ASSISTANT_MODEL_STORAGE_KEY, id);
-  };
 
-  const clearChat = async () => {
-    if (!engagementId) return;
-    chatAbortRef.current?.abort();
-    stickToBottomRef.current = true;
-    setLoading(false);
+
+  const newChat = async () => {
+    if (loading || threadBusy || !engagementId) return;
+    setThreadBusy(true);
     try {
-      await api.delete(`/chat/engagement/${engagementId}`);
-      setMessages([]);
-      toast.success('Chat cleared');
-    } catch { toast.error('Chat could not be cleared. Your history is still available.'); }
+      const { data } = await api.post(threadRoot, { title: 'New chat' });
+      setThreads(previous => [data, ...previous]); selectThread(data.id);
+    } catch (e) { toast.error(e.message || 'Conversation could not be created.'); }
+    finally { setThreadBusy(false); }
+  };
+  const renameChat = async () => {
+    if (!threadId || !titleInput.trim() || threadBusy) return;
+    setThreadBusy(true);
+    try {
+      const { data } = await api.patch(`${threadRoot}/${threadId}`, { title: titleInput.trim() });
+      setThreads(previous => previous.map(thread => thread.id === data.id ? data : thread)); setRenaming(false);
+    } catch (e) { toast.error(e.message || 'Conversation could not be renamed.'); }
+    finally { setThreadBusy(false); }
+  };
+  const deleteChat = async () => {
+    const target = deleteTarget; setDeleteTarget(null);
+    if (!target || loading || threadBusy) return;
+    setThreadBusy(true);
+    try {
+      await api.delete(`${threadRoot}/${target.id}`);
+      const remaining = threads.filter(thread => thread.id !== target.id);
+      setThreads(remaining); delete drafts.current[`${engagementId}:${target.id}`];
+      if (threadId === target.id) selectThread(remaining[0]?.id || '', true);
+      toast.success('Conversation deleted');
+    } catch { toast.error('Conversation could not be deleted. Your history is still available.'); }
+    finally { setThreadBusy(false); }
   };
 
   const stopGeneration = useCallback(() => {
@@ -214,20 +261,24 @@ export default function Assistant() {
 
   const send = async () => {
     const text = input.trim();
-    if (!text || !model || historyLoading || historyError || loading || !engagementId) return;
+    if (!text || !model || historyLoading || historyError || threadsError || loading || !engagementId || !threadId) return;
+    const requestKey = activeKey;
+    const savePath = `${threadRoot}/${threadId}/messages`;
+    const updateMessages = change => { if (activeKeyRef.current === requestKey) setMessages(change); };
 
     stickToBottomRef.current = true;
 
     const userMsg = { role: 'user', content: text };
     const nextMessages = [...messages, userMsg];
-    setMessages(nextMessages);
+    updateMessages(nextMessages);
     setInput('');
+    drafts.current[requestKey] = '';
     setLoading(true);
 
     let assistantContent = '';
     let shouldSave = true;
 
-    setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+    updateMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
 
     const systemText = settings.assistant_system_prompt?.trim() || '';
     const contextLimit = getEffectiveAssistantContextLimit(selectedModelMeta, settings.assistant_context_limit);
@@ -274,7 +325,7 @@ export default function Assistant() {
         if (hadError) throw new Error(hadError);
         if (deltas.length) {
           assistantContent += deltas.join('');
-          setMessages((prev) => {
+          updateMessages((prev) => {
             const copy = [...prev];
             const last = copy.length - 1;
             if (last >= 0 && copy[last].role === 'assistant') {
@@ -289,7 +340,7 @@ export default function Assistant() {
       if (tailErr) throw new Error(tailErr);
       if (tailDeltas.length) {
         assistantContent += tailDeltas.join('');
-        setMessages((prev) => {
+        updateMessages((prev) => {
           const copy = [...prev];
           const last = copy.length - 1;
           if (last >= 0 && copy[last].role === 'assistant') {
@@ -305,7 +356,7 @@ export default function Assistant() {
       if (aborted) {
         const { deltas: tailDeltas } = parseSseLines(carry + '\n');
         if (tailDeltas.length) assistantContent += tailDeltas.join('');
-        setMessages((prev) => {
+        updateMessages((prev) => {
           if (!prev.length || prev[prev.length - 1]?.role !== 'assistant') return prev;
           const copy = [...prev];
           const last = copy.length - 1;
@@ -314,10 +365,11 @@ export default function Assistant() {
         });
       } else {
         shouldSave = false;
+        if (activeKeyRef.current === requestKey) { setInput(text); drafts.current[requestKey] = text; }
         const raw = e instanceof Error ? e.message : String(e);
         const msg = raw || 'Request failed';
         toast.error(msg.length > 120 ? `${msg.slice(0, 120)}…` : msg);
-        setMessages((prev) => {
+        updateMessages((prev) => {
           const p = [...prev];
           if (p.length && p[p.length - 1]?.role === 'assistant') p.pop();
           if (p.length && p[p.length - 1]?.role === 'user') p.pop();
@@ -325,30 +377,40 @@ export default function Assistant() {
         });
       }
     } finally {
-      chatAbortRef.current = null;
-      setLoading(false);
+      if (chatAbortRef.current === ac) chatAbortRef.current = null;
+      if (activeKeyRef.current === requestKey) setLoading(false);
     }
 
     if (shouldSave && assistantContent) {
       try {
-        await api.post(`/chat/engagement/${engagementId}`, [
+        await api.post(savePath, [
           { role: 'user', content: text },
           { role: 'assistant', content: assistantContent },
         ]);
+        if (activeKeyRef.current === requestKey) {
+          const { data } = await api.get(threadRoot);
+          if (activeKeyRef.current === requestKey) setThreads(data);
+        }
       } catch { toast.error('This reply could not be saved. Copy it before leaving or reloading.'); }
     }
   };
 
   const onKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       send();
     }
   };
 
+  const contextUsedEstimate = useMemo(
+    () => estimateChatTokens(messages, settings.assistant_system_prompt || ''),
+    [messages, settings.assistant_system_prompt],
+  );
+  const selectedModelMeta = useMemo(() => models.find((m) => m.id === model), [models, model]);
+
   if (!engagementId) {
     return (
-      <div className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col lg:h-[calc(100dvh-4rem)]">
+      <div className="flex h-full min-h-[36rem] flex-col">
         <div className="page-header shrink-0">
           <h1 className="page-title flex items-center gap-2">
             <MessageSquare className="h-6 w-6 text-accent" />
@@ -367,11 +429,6 @@ export default function Assistant() {
 
   const llmConnected = !modelsLoading && models.length > 0;
 
-  const contextUsedEstimate = useMemo(
-    () => estimateChatTokens(messages, settings.assistant_system_prompt || ''),
-    [messages, settings.assistant_system_prompt],
-  );
-  const selectedModelMeta = useMemo(() => models.find((m) => m.id === model), [models, model]);
   const contextLimitTokens = getEffectiveAssistantContextLimit(selectedModelMeta, settings.assistant_context_limit);
   const contextLimitHint = (() => {
     const override = parseInt(settings.assistant_context_limit || '', 10);
@@ -387,49 +444,15 @@ export default function Assistant() {
   })();
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col lg:h-[calc(100dvh-4rem)]">
+    <div className="flex h-full min-h-[36rem] flex-col">
       <div className="page-header shrink-0">
         <div>
           <h1 className="page-title flex items-center gap-2">
             <MessageSquare className="h-6 w-6 text-accent" />
             Assistant
           </h1>
-          <p className="mt-1 text-sm text-text-secondary">Sending shares your message, chat history, and configured system instructions with the administrator-selected AI provider. Review sensitive content before sending.</p>
-          <p className="mt-0.5 text-sm text-text-muted">
-            {llmConnected ? (
-              engagementLabel ? (
-                <>
-                  Chat for <span className="font-medium text-text-secondary">{engagementLabel}</span> is saved in
-                  the RedLedger server.
-                </>
-              ) : (
-                <>{"This engagement's chat is saved in the RedLedger server."}</>
-              )
-            ) : engagementLabel ? (
-              <>
-                Chat for <span className="font-medium text-text-secondary">{engagementLabel}</span> is saved in
-                the RedLedger server. AI is disabled or unavailable — configure{' '}
-                <span className="font-mono text-2xs">LLM_PROXY_URL</span> on the server (e.g.{' '}
-                <span className="font-mono text-2xs">http://127.0.0.1:11434</span> for{' '}
-                <span className="font-mono text-2xs">Ollama</span>,{' '}
-                <span className="font-mono text-2xs">http://127.0.0.1:1234</span> for{' '}
-                <span className="font-mono text-2xs">LM Studio</span>). In Docker use{' '}
-                <span className="font-mono text-2xs">http://host.docker.internal:11434</span>. OpenAI-compatible{' '}
-                <span className="font-mono text-2xs">/v1</span> API.
-              </>
-            ) : (
-              <>
-                Chat is saved per engagement on the RedLedger server. AI is disabled or unavailable — configure{' '}
-                <span className="font-mono text-2xs">LLM_PROXY_URL</span> on the server (e.g.{' '}
-                <span className="font-mono text-2xs">http://127.0.0.1:11434</span> for{' '}
-                <span className="font-mono text-2xs">Ollama</span>,{' '}
-                <span className="font-mono text-2xs">http://127.0.0.1:1234</span> for{' '}
-                <span className="font-mono text-2xs">LM Studio</span>). In Docker use{' '}
-                <span className="font-mono text-2xs">http://host.docker.internal:11434</span>. OpenAI-compatible{' '}
-                <span className="font-mono text-2xs">/v1</span> API.
-              </>
-            )}
-          </p>
+          <p className="mt-1 text-sm text-text-secondary">Separate conversations for {engagementLabel || 'this engagement'}. Each chat keeps its own history.</p>
+          {!llmConnected && <p className="text-xs text-text-muted">AI is disabled or unavailable. Check the connection in Settings.</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <NavLink
@@ -444,35 +467,37 @@ export default function Assistant() {
             <RefreshCw className={`h-4 w-4 ${modelsLoading ? 'animate-spin' : ''}`} />
             Refresh models
           </button>
-          <button type="button" onClick={clearChat} className="btn-ghost flex items-center gap-2 text-sm text-text-muted">
-            <Trash2 className="h-4 w-4" />
-            Clear chat
+
+        </div>
+      </div>
+
+      <p className="mb-3 text-xs text-text-muted">Model: {model || 'Not configured'} · <NavLink to="/settings">Change in Settings</NavLink></p>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+        <aside aria-label="Conversations" className="shrink-0 rounded-xl border border-border bg-card p-3 lg:w-60 lg:overflow-y-auto">
+          <button type="button" className="btn-primary flex w-full items-center justify-center gap-2" onClick={newChat} disabled={loading || threadBusy || threadsLoading}>
+            <Plus className="h-4 w-4" /> New chat
           </button>
-        </div>
-      </div>
-
-      <div className="card mb-4 flex shrink-0 flex-wrap items-end gap-3">
-        <div className="min-w-[200px] flex-1">
-          <label className="label">Model</label>
-          <select
-            className="input"
-            value={model}
-            onChange={(e) => persistModel(e.target.value)}
-            disabled={modelsLoading || models.length === 0}
-          >
-            {models.length === 0 ? (
-              <option value="">No models — check LLM_PROXY_URL</option>
-            ) : (
-              models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-      </div>
-
+          {threadsLoading && <p role="status" className="mt-3 text-xs text-text-muted">Loading conversations…</p>}
+          {threadsError && <div role="alert" className="mt-3 text-sm">{threadsError}<button className="btn-secondary mt-2" onClick={() => setHistoryReload(value => value + 1)}>Retry conversations</button></div>}
+          <div className="mt-3 flex max-h-32 flex-col gap-1 overflow-y-auto lg:max-h-none">
+            {threads.map(thread => <button key={thread.id} type="button" aria-current={thread.id === threadId ? 'page' : undefined} disabled={loading || threadBusy}
+              onClick={() => selectThread(thread.id)} className={clsx('rounded-lg px-3 py-2 text-left text-sm break-words', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
+              {thread.title}
+            </button>)}
+          </div>
+          {!threadsLoading && !threadsError && !threads.length && <p className="mt-3 text-xs text-text-muted">Start a chat for your first topic.</p>}
+          {loading && <p className="mt-3 text-xs text-text-muted">Stop the reply to switch conversations.</p>}
+        </aside>
+        <section aria-label="Current conversation" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {activeThread && <div className="mb-3 flex flex-wrap items-center gap-2">
+            {renaming ? <form className="flex min-w-0 flex-1 gap-2" onSubmit={e => { e.preventDefault(); renameChat(); }}>
+              <input autoFocus aria-label="Conversation title" className="input min-w-0 flex-1" value={titleInput} maxLength={160} onChange={e => setTitleInput(e.target.value)} />
+              <button className="btn-primary" disabled={threadBusy || !titleInput.trim()}>Save</button><button type="button" className="btn-ghost" onClick={() => setRenaming(false)}>Cancel</button>
+            </form> : <h2 className="min-w-0 flex-1 break-words font-medium">{activeThread.title}</h2>}
+            {!renaming && <button type="button" aria-label="Rename conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => { setTitleInput(activeThread.title); setRenaming(true); }}><Pencil className="h-4 w-4" /></button>}
+            <button type="button" aria-label="Delete conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => setDeleteTarget(activeThread)}><Trash2 className="h-4 w-4" /></button>
+          </div>}
       {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
       {historyError && <div role="alert" className="card text-sm mb-3">{historyError}<button className="btn-secondary ml-3" onClick={() => setHistoryReload(value => value + 1)}>Retry history</button></div>}
       <div className="card flex min-h-0 flex-1 flex-col">
@@ -483,7 +508,7 @@ export default function Assistant() {
         >
           {messages.length === 0 && (
             <p className="py-8 text-center text-sm text-text-muted">
-              Start the conversation below. Messages are sent only to your local runtime.
+              {threadId ? 'Ask a question to start this conversation.' : 'Choose New chat to start a conversation.'}
             </p>
           )}
           {messages.map((m, i) => {
@@ -521,9 +546,9 @@ export default function Assistant() {
             className="textarea min-h-[88px]"
             placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => { setInput(e.target.value); drafts.current[activeKey] = e.target.value; }}
             onKeyDown={onKeyDown}
-            disabled={historyLoading || !!historyError || loading || !model}
+            disabled={!threadId || historyLoading || !!historyError || !!threadsError || loading || !model}
           />
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <ContextUsageDonut
@@ -539,7 +564,7 @@ export default function Assistant() {
                   Stop
                 </button>
               )}
-              <button type="button" onClick={send} className="btn-primary flex items-center gap-2" disabled={historyLoading || !!historyError || loading || !model || !input.trim()}>
+              <button type="button" onClick={send} className="btn-primary flex items-center gap-2" disabled={!threadId || historyLoading || !!historyError || !!threadsError || loading || !model || !input.trim()}>
                 <Send className="h-4 w-4" />
                 {loading ? 'Thinking…' : 'Send'}
               </button>
@@ -547,6 +572,10 @@ export default function Assistant() {
           </div>
         </div>
       </div>
+
+        </section>
+      </div>
+      <ConfirmDialog open={!!deleteTarget} title="Delete conversation?" message="Delete this conversation and its messages? Other conversations are retained." onCancel={() => setDeleteTarget(null)} onConfirm={deleteChat} />
 
       {noteSelectionUi && (
         <div
