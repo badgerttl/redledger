@@ -46,6 +46,8 @@ jobs:
           printf 'REDLEDGER_SEMGREP_BINARY=%s\n' "$RUNNER_TEMP/redledger-semgrep/bin/semgrep" >> "$GITHUB_ENV"
       - name: Build frontend and verify bundled guides offline
         run: npm --prefix frontend run build
+      - name: Verify pinned community rules and synthetic coverage
+        run: python backend/scripts/verify_semgrep_rules.py --smoke
       - name: Backend API, migration and recovery regressions
         run: python -m pytest backend/tests -q
       - name: Install browser runtime
