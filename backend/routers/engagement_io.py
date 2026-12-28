@@ -207,7 +207,7 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
     manifest = {
         "version": EXPORT_FORMAT_VERSION,
         "purpose": "private-transfer",
-        "omitted_record_types": ["engagement_notes", "finding_notes", "chat_messages", "scan_jobs", "scan_job_files", "code_review_results", "semgrep_results", "report_revisions"],
+        "omitted_record_types": ["engagement_notes", "finding_notes", "chat_messages", "scan_jobs", "scan_job_files", "code_review_results", "semgrep_results", "report_revisions", "evidence_library", "evidence_links", "evidence_redaction_history", "finding_lifecycle_history", "report_reviews"],
         "engagement": {
             "name": eng.name,
             "description": eng.description,
@@ -628,7 +628,7 @@ def _do_import(db: Session, manifest: dict, tmpdir: Path) -> dict:
         "name": eng.name,
         "status": eng.status,
         "message": f"Engagement '{eng.name}' imported successfully.",
-        "warnings": ["Legacy transfers omit engagement/finding notes, chat, scan records and report revisions. Use private recovery archives for complete restoration."],
+        "warnings": ["Legacy transfers omit engagement/finding notes, chat, scan records, report revisions/reviews, lifecycle history and library evidence/link/redaction metadata. Use private recovery archives for complete restoration."],
     }
 
 
@@ -659,7 +659,13 @@ def _import_screenshot(
     except OSError:
         raise HTTPException(400, "Could not restore evidence file")
 
+    import hashlib
+    from datetime import datetime
+    owner = db.get(Asset, asset_id) if asset_id else db.get(Finding, finding_id)
     sc = Screenshot(
+        engagement_id=owner.engagement_id,
+        sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),
+        captured_at=sd.get("captured_at") or datetime.utcnow().isoformat(),
         asset_id=asset_id,
         finding_id=finding_id,
         file_path=str(dest),

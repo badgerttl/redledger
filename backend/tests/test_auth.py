@@ -136,7 +136,8 @@ def test_additive_upgrade_preserves_existing_secret_and_is_idempotent():
         assert response.status_code == 200
         assert response.json()['secret'] == 'SYNTHETIC_LEGACY_SECRET'
         with engine.connect() as connection:
-            assert connection.execute(text('SELECT count(*) FROM schema_migrations')).scalar_one() == 2
+            from backend.migrations import CURRENT_VERSION
+            assert connection.execute(text('SELECT max(version) FROM schema_migrations')).scalar_one() == CURRENT_VERSION
             assert connection.execute(text('SELECT secret FROM credentials WHERE id=:id'), {'id': cid}).scalar_one() != 'SYNTHETIC_LEGACY_SECRET'
 
 

@@ -3,7 +3,20 @@ from sqlalchemy import text
 from backend.database import ensure_sqlite_schema
 from backend.security import migrate_credentials
 
-CURRENT_VERSION = 2
+CURRENT_VERSION = 5
+
+
+def preflight(engine):
+    """Refuse unsupported versions before create_all can alter an existing DB."""
+    with engine.connect() as connection:
+        ledger = connection.execute(text(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
+        )).first()
+        if ledger is None:
+            return
+        versions = connection.execute(text("SELECT version FROM schema_migrations")).scalars()
+        if any(version > CURRENT_VERSION for version in versions):
+            raise RuntimeError("Database was upgraded by a newer RedLedger release; downgrade refused")
 
 
 def migrate(engine):
@@ -18,3 +31,33 @@ def migrate(engine):
     migrate_credentials(engine)
     with engine.begin() as connection:
         connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (2, 'credential encryption with retained recovery key')"))
+
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(findings)"))}
+        for name, default in {
+            "remediation_owner": "", "due_date": "", "ticket_reference": "", "disposition": "open",
+            "retest_date": "", "retest_result": "pending", "verification_notes": "", "verification_evidence_json": "[]",
+        }.items():
+            if name not in columns:
+                connection.execute(text(f"ALTER TABLE findings ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'"))
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (3, 'remediation lifecycle and retained history')"))
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(screenshots)"))}
+        for name, definition in {
+            "engagement_id": "INTEGER REFERENCES engagements(id)",
+            "captured_at": "TEXT NOT NULL DEFAULT ''",
+            "sha256": "TEXT NOT NULL DEFAULT ''",
+            "original_id": "INTEGER REFERENCES screenshots(id)",
+            "redaction_note": "TEXT NOT NULL DEFAULT ''",
+            "archived": "BOOLEAN NOT NULL DEFAULT 0",
+        }.items():
+            if name not in columns:
+                connection.execute(text(f"ALTER TABLE screenshots ADD COLUMN {name} {definition}"))
+    from backend.routers.screenshots import migrate_evidence
+    migrate_evidence(engine)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (4, 'evidence ownership integrity and retained derivatives')"))
+    from backend.retention import quarantine_orphan_references
+    quarantine_orphan_references(engine)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT OR IGNORE INTO schema_migrations(version, name) VALUES (5, 'quarantine legacy orphan references without discarding data')"))

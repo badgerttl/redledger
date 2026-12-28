@@ -10,16 +10,16 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
     import json
     import zipfile
     import sqlite3
-    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting
+    from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory
     with TestClient(app) as client:
         with SessionLocal() as db:
             eng = Engagement(name="Synthetic recovery fixture")
             db.add(eng)
             db.flush()
-            finding = Finding(engagement_id=eng.id, title="Synthetic retention")
+            finding = Finding(engagement_id=eng.id, title="Synthetic retention", remediation_owner="Synthetic recovery owner", due_date="2027-01-14", retest_result="passed")
             db.add(finding)
             db.flush()
-            db.add_all([EngagementNote(engagement_id=eng.id, body="Synthetic engagement note"),
+            db.add_all([FindingHistory(finding_id=finding.id, changes_json='{"status":{"before":"reported","after":"remediated"}}'), EngagementNote(engagement_id=eng.id, body="Synthetic engagement note"),
                         FindingNote(finding_id=finding.id, body="Synthetic finding note"),
                         ChatMessage(context_type="engagement", context_id=eng.id, role="user", content="Synthetic chat"),
                         Setting(key="synthetic-retention", value="Synthetic setting")])
@@ -35,7 +35,21 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
     with sqlite3.connect(destination / "offsec.db") as restored, sqlite3.connect(os.path.join(os.environ["DATA_DIR"], "offsec.db")) as original:
         tables = original.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         for (table,) in tables:
-            assert restored.execute(f'SELECT * FROM "{table}"').fetchall() == original.execute(f'SELECT * FROM "{table}"').fetchall(), table
+            source_rows = original.execute(f'SELECT * FROM "{table}"').fetchall()
+            restored_rows = restored.execute(f'SELECT * FROM "{table}"').fetchall()
+            if table in {"screenshots", "scan_job_files"}:
+                from pathlib import Path
+                columns = [column[1] for column in original.execute(f'PRAGMA table_info("{table}")')]
+                index = columns.index("file_path")
+                expected = []
+                for row in source_rows:
+                    values = list(row)
+                    relative = Path(row[index]).resolve().relative_to(Path(os.environ["DATA_DIR"]).resolve())
+                    values[index] = str(destination / relative)
+                    assert Path(values[index]).read_bytes() == Path(row[index]).read_bytes()
+                    expected.append(tuple(values))
+                source_rows = expected
+            assert restored_rows == source_rows, table
     smoke = subprocess.run([sys.executable, "-c",
         "from backend.tests.client import TestClient; from backend.main import app; "
         "client = TestClient(app).__enter__(); "

@@ -1,3 +1,4 @@
+import FindingLifecycle, { lifecycleDefaults } from '../components/FindingLifecycle';
 import { useUnsavedChanges } from '../context/UnsavedChangesContext';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -130,17 +131,20 @@ function FindingDetailWorkspace({ engagementId, selectedFindingId, embedded = fa
   const [cveInput, setCveInput] = useState('');
   const [cveLookupLoading, setCveLookupLoading] = useState(false);
   const [allAssets, setAllAssets] = useState([]);
+  const [history, setHistory] = useState([]);
   const [exportOpen, setExportOpen] = useState(false);
 
   const load = async () => {
     try {
-      const [f, s, a] = await Promise.all([
+      const [f, s, a, h] = await Promise.all([
         api.get(`/findings/${findingId}`),
         api.get(`/findings/${findingId}/screenshots`),
         api.get(`/engagements/${id}/assets`),
+        api.get(`/findings/${findingId}/history`),
       ]);
       if (f.data.engagement_id !== Number(id)) throw new Error('This finding does not belong to the current engagement');
       setFinding(f.data);
+      setHistory(h.data);
       setLoadError('');
       setScreenshots(s.data);
       setAllAssets(a.data);
@@ -154,6 +158,7 @@ function FindingDetailWorkspace({ engagementId, selectedFindingId, embedded = fa
 
   const startEdit = () => {
     const initial = {
+      ...lifecycleDefaults(finding),
       title: finding.title,
       description: finding.description,
       impact: finding.impact,
@@ -323,6 +328,7 @@ function FindingDetailWorkspace({ engagementId, selectedFindingId, embedded = fa
 
       {editing ? (
         <div className="space-y-4 mb-6">
+          <FindingLifecycle value={form} onChange={setForm} evidence={screenshots} />
           <div className="card">
             <label className="label mb-2 block">Affected Assets</label>
             <div className="flex flex-wrap gap-2">
@@ -441,6 +447,7 @@ function FindingDetailWorkspace({ engagementId, selectedFindingId, embedded = fa
             </div>
           )}
 
+          <FindingLifecycle value={finding} evidence={screenshots} history={history} />
           {/* Description, Impact, Remediation */}
           <div className="card">
             <h3 className="text-sm font-medium mb-3">Description</h3>
