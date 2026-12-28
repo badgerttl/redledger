@@ -30,6 +30,7 @@ RUN pip install --no-cache-dir --require-hashes -r backend/requirements-build.lo
     pip check
 
 COPY backend/ ./backend/
+RUN python backend/scripts/verify_semgrep_rules.py
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 COPY scripts/container-entrypoint.sh /usr/local/bin/redledger-entrypoint
 
