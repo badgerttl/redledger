@@ -80,6 +80,18 @@ configured provider receives submitted conversations, selected context and code
 submitted through existing workflows. Disable the flag to stop new requests;
 it cannot recall data already sent. Provider authentication remains server-side.
 
+The main engagement Assistant automatically offers read-only lookup of the active
+engagement's retained records when a message is sent. It starts with inventory,
+then retrieves relevant text on demand. Queries are engagement-scoped and access
+is rechecked during lookups. Other conversations, authentication data, credential
+secret values, private recovery and quarantine records are excluded. Credential
+notes/source are omitted; evidence is metadata-only. Associated uploaded source
+requires administrator access and is read through bounded no-follow snapshots;
+arbitrary host paths and unassociated repositories are unavailable. Imported
+text remains untrusted and may contain sensitive information. See [AI chat](AI-CHAT.md)
+for source associations, supported records, pagination and provider limits.
+
+
 CORS allows loopback origins by default; `REDLEDGER_CORS_ORIGINS` accepts explicit
 trusted origins only. Report HTML escapes fields, sanitizes rendered Markdown,
 restricts image loading and uses a sandboxed iframe. PDF rendering cannot fetch
@@ -98,3 +110,7 @@ valid signed identity-token exchange and nonce rejection, session revocation,
 CSRF, engagement boundaries, encrypted storage, reveal auditing, repeated
 upgrades and recovery through the application entry point. No real engagement
 records or production identity providers are used in these tests.
+
+Assistant chat Markdown does not automatically load model-supplied images, preventing
+remote tracking requests triggered by untrusted source instructions. Normal evidence
+and document views retain their existing image behavior.

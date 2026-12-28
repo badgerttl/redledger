@@ -195,8 +195,9 @@ class MarkdownErrorBoundary extends Component {
   }
 }
 
-function buildComponents(onInternalLink) {
+function buildComponents(onInternalLink, allowImages = true) {
   return {
+    ...(!allowImages ? { img: ({ alt }) => <span className="text-text-muted">[Image omitted{alt ? `: ${alt}` : ''}]</span> } : {}),
     pre: CodeBlock,
     code: Code,
     h1: H1,
@@ -231,7 +232,7 @@ function buildComponents(onInternalLink) {
 
 const DEFAULT_COMPONENTS = buildComponents(null);
 
-export default function MarkdownViewer({ content, onInternalLink }) {
+export default function MarkdownViewer({ content, onInternalLink, allowImages = true }) {
   const text = content || '';
   if (isStructuredContent(text)) {
     return (
@@ -240,7 +241,7 @@ export default function MarkdownViewer({ content, onInternalLink }) {
       </pre>
     );
   }
-  const components = onInternalLink ? buildComponents(onInternalLink) : DEFAULT_COMPONENTS;
+  const components = onInternalLink || !allowImages ? buildComponents(onInternalLink, allowImages) : DEFAULT_COMPONENTS;
   return (
     <div className="markdown-body">
       <MarkdownErrorBoundary content={text}>

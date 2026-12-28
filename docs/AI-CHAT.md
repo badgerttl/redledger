@@ -38,6 +38,65 @@ rewriting original message IDs, content or timestamps. Legacy chat API routes
 continue to address the previous conversation. Complete private recovery backups
 preserve all conversations; legacy engagement transfer ZIPs remain incomplete.
 
+## Engagement context
+
+The main Assistant shows **Engagement context connected**. Ask questions directly:
+“What is in scope?”, “Which hosts expose HTTPS in the uploaded Nmap scan?”,
+“Summarize open high-severity findings”, or “What routes exist in this project?”
+There is no additional context-selection or confirmation step before sending.
+
+The model starts with a compact inventory of the current engagement. It uses
+read-only, paginated list/search/read tools for relevant details instead of
+receiving the entire database upfront. Supported records include engagement
+information and rules, written and structured scope, assets and ports, engagement
+and asset notes, findings and their notes/history, linked labels, imported tool
+outputs, Semgrep results and scan diagnostics, saved AI review results and retained
+inline source, checklists, activity, evidence metadata, report text and reviews,
+and credential metadata without secret values. Replies are instructed to cite
+record labels and application links. The UI shows when lookups are running.
+
+Repository source is also available to administrators when a repository is
+associated with the engagement through a Semgrep scan or an AI code-review job
+whose saved file path is inside the upload library. The model can list files,
+search source and read line-numbered excerpts to follow route registrations,
+imports, mount prefixes and middleware. A merely uploaded, unscanned repository
+is not implicitly associated; run its scan/review in the engagement first.
+Source access remains administrator-only because the upload library is shared.
+The separate asset assistant and legacy generic chat endpoint retain their
+existing behavior.
+
+### Coverage and limits
+
+All record queries are scoped to the active engagement. The server rechecks
+account/membership access during lookups. Other conversations, unrelated
+engagements, authentication records, credential secret values, private recovery
+records and quarantine data are excluded. Evidence is metadata-only: captions,
+integrity hashes and redaction relationships do not establish image contents.
+Binary evidence, PDF bytes and arbitrary filesystem files are not inspected.
+Imported text can contain sensitive information; sending permits the configured
+provider to receive relevant engagement text and associated source.
+
+The assistant sees retained data, not missing original bytes. Existing Nmap
+imports retain at most 50,000 characters of raw XML; their parsed assets and
+port summaries are separately available. Older imports may therefore be incomplete.
+Current uploaded source may differ from the scan. Symlinks, binaries, common
+secret files and dependency/build directories are excluded from source snapshots.
+Source snapshots permit up to 100 MiB of text per question, 1 MiB per file,
+20,000 files/exclusions per repository and depth 40; no code executes.
+
+Use a model supporting OpenAI-compatible tool calls. Unsupported requests return
+a clear model-selection error rather than pretending records were consulted.
+Each answer allows 12 lookup rounds with up to four calls each and approximately
+180,000 characters of conversation plus retrieved context. Long supplied history
+is reduced to a 120,000-character allowance with a notice; saved history is not
+removed. Model context limits may be smaller. Requests asking for “all” records
+or routes must paginate until complete or explicitly disclose incomplete coverage.
+Responses stream as they arrive, allow 8,192 output tokens, and can request up to
+two continuations when the provider reports a length limit. Provider accuracy
+and honest completeness reporting still need human review.
+
+This capability uses existing engagement records and requires no database migration.
+
 ## Discuss an individual finding
 
 Expand a Semgrep result and choose **Discuss finding with AI**. Select the matching

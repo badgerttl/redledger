@@ -363,7 +363,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
                 </div>
                 <div className="text-sm leading-relaxed [&_.markdown-body]:text-sm [&_.markdown-body]:leading-relaxed [&_.markdown-body_pre]:!text-xs">
                   {m.content ? (
-                    <MarkdownViewer content={m.content} />
+                    <MarkdownViewer content={m.content} allowImages={false} />
                   ) : streamingHere ? (
                     <ThinkingIndicator />
                   ) : null}

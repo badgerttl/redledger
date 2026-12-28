@@ -80,7 +80,7 @@ export default function RemediationDiscussion({ engagementId, resultId }) {
           {!state.history.length && !pending && <p className="py-5 text-text-muted">Ask about this finding, trace an endpoint, or discuss a fix. Related repository files are read as needed.</p>}
           {state.history.map((entry,i) => <article key={i} className={`min-w-0 rounded-lg p-3 ${entry.role === 'user' ? 'bg-accent/5 border border-accent/20' : 'surface-muted'}`}>
             <p className="mb-2 text-xs font-medium text-text-muted">{entry.role === 'user' ? 'You' : 'Assistant'}</p>
-            <div className="min-w-0 [overflow-wrap:anywhere] [&_.markdown-body]:text-sm [&_pre]:max-w-full [&_pre]:overflow-x-auto"><MarkdownViewer content={entry.content} /></div>
+            <div className="min-w-0 [overflow-wrap:anywhere] [&_.markdown-body]:text-sm [&_pre]:max-w-full [&_pre]:overflow-x-auto"><MarkdownViewer content={entry.content} allowImages={false} /></div>
             {entry.truncated && <div className="mt-2 text-xs text-text-muted"><p>The provider reached its reply limit.</p><button type="button" className="btn-secondary mt-1" disabled={busy} onClick={() => submit('Continue exactly where your previous response stopped, without repeating earlier content.')}>Continue reply</button></div>}
             {!!entry.lookups?.length && <details className="mt-2 text-xs text-text-muted"><summary>Repository lookups ({entry.lookups.length})</summary><pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{JSON.stringify(entry.lookups, null, 2)}</pre></details>}
           </article>)}

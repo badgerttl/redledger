@@ -141,3 +141,18 @@
 - Fix outer-page scrolling in the Assistant at shorter window heights. Keep the
   composer visible, scroll messages and topics independently, and use a compact
   horizontal topic list on narrow screens.
+
+### Engagement-aware assistant
+
+- Connect main-assistant conversations to engagement-scoped scope, assets, findings,
+  imported tool outputs including Nmap, Semgrep results, code reviews, notes,
+  evidence metadata, report text/reviews and related records through paginated tools.
+- Add read-only source listing/search/reading for associated Semgrep and AI-review
+  repositories, allowing route tracing without sending the whole repository upfront.
+- Stream grounded replies and lookup progress; preserve direct Send and shared model
+  settings. Keep unrelated conversations, credential secrets and unassociated source
+  out of context, with administrator-only access to the shared repository library.
+- Document retained-data limitations, including historical Nmap XML truncation,
+  binary evidence exclusions, source budgets and incomplete lookup coverage.
+- Preserve partial assistant replies on provider interruptions, and prevent automatic
+  fetching of model-generated image URLs in chat.

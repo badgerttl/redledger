@@ -297,11 +297,12 @@ export default function Assistant() {
     let carry = '';
 
     try {
-      const res = await fetch('/api/assistant/chat', {
+      const res = await fetch(`/api/assistant/engagements/${engagementId}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': api.defaults.headers.common['X-CSRF-Token'] || '' },
         body: JSON.stringify({
           model,
+          thread_id: threadId,
           messages: apiMessages,
           stream: true,
         }),
@@ -320,9 +321,14 @@ export default function Assistant() {
         const { done, value } = await reader.read();
         if (done) break;
         carry += decoder.decode(value, { stream: true });
-        const { rest, deltas, hadError } = parseSseLines(carry);
+        const { rest, deltas, hadError, lookups, notices } = parseSseLines(carry);
         carry = rest;
-        if (hadError) throw new Error(hadError);
+        for (const notice of notices) toast(notice);
+        if (lookups.length) updateMessages(previous => {
+          const copy = [...previous]; const last = copy.length - 1;
+          if (copy[last]?.role === 'assistant') copy[last] = { ...copy[last], lookup: lookups.at(-1) };
+          return copy;
+        });
         if (deltas.length) {
           assistantContent += deltas.join('');
           updateMessages((prev) => {
@@ -334,10 +340,10 @@ export default function Assistant() {
             return copy;
           });
         }
+        if (hadError) throw new Error(hadError);
       }
 
       const { deltas: tailDeltas, hadError: tailErr } = parseSseLines(carry + '\n');
-      if (tailErr) throw new Error(tailErr);
       if (tailDeltas.length) {
         assistantContent += tailDeltas.join('');
         updateMessages((prev) => {
@@ -349,6 +355,7 @@ export default function Assistant() {
           return copy;
         });
       }
+      if (tailErr) throw new Error(tailErr);
     } catch (e) {
       const aborted =
         (typeof DOMException !== 'undefined' && e instanceof DOMException && e.name === 'AbortError') ||
@@ -364,17 +371,26 @@ export default function Assistant() {
           return copy;
         });
       } else {
-        shouldSave = false;
-        if (activeKeyRef.current === requestKey) { setInput(text); drafts.current[requestKey] = text; }
         const raw = e instanceof Error ? e.message : String(e);
         const msg = raw || 'Request failed';
         toast.error(msg.length > 120 ? `${msg.slice(0, 120)}…` : msg);
-        updateMessages((prev) => {
-          const p = [...prev];
-          if (p.length && p[p.length - 1]?.role === 'assistant') p.pop();
-          if (p.length && p[p.length - 1]?.role === 'user') p.pop();
-          return p;
-        });
+        shouldSave = Boolean(assistantContent.trim());
+        if (shouldSave) {
+          assistantContent += '\n\n> Reply interrupted. Send a follow-up to continue from the available context.';
+          updateMessages(previous => {
+            const copy = [...previous]; const last = copy.length - 1;
+            if (copy[last]?.role === 'assistant') copy[last] = { ...copy[last], content: assistantContent };
+            return copy;
+          });
+        } else {
+          if (activeKeyRef.current === requestKey) { setInput(text); drafts.current[requestKey] = text; }
+          updateMessages((prev) => {
+            const p = [...prev];
+            if (p.length && p[p.length - 1]?.role === 'assistant') p.pop();
+            if (p.length && p[p.length - 1]?.role === 'user') p.pop();
+            return p;
+          });
+        }
       }
     } finally {
       if (chatAbortRef.current === ac) chatAbortRef.current = null;
@@ -471,7 +487,7 @@ export default function Assistant() {
         </div>
       </div>
 
-      <p className="mb-3 text-xs text-text-muted">Model: {model || 'Not configured'} · <NavLink to="/settings">Change in Settings</NavLink></p>
+      <p className="mb-3 text-xs text-text-muted" title="Looks up this engagement’s records and associated source; credential secrets and other chats are excluded.">Engagement context connected · {model || 'Choose a model'} · <NavLink to="/settings">Settings</NavLink></p>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
         <aside aria-label="Conversations" className="flex min-h-0 shrink-0 items-center gap-2 rounded-xl border border-border bg-card p-2 lg:w-60 lg:flex-col lg:items-stretch lg:p-3">
@@ -528,9 +544,10 @@ export default function Assistant() {
                 }`}
               >
                 <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-text-muted">{m.role}</div>
+                {streamingHere && m.lookup && <p role="status" className="mb-2 text-xs text-text-muted">{m.lookup.tool.includes('source') ? 'Checking associated source…' : 'Looking up engagement records…'}</p>}
                 <div className="text-sm leading-relaxed [&_.markdown-body]:text-sm [&_.markdown-body]:leading-relaxed [&_.markdown-body_h1]:!text-base [&_.markdown-body_h2]:!text-sm [&_.markdown-body_h3]:!text-sm [&_.markdown-body_pre]:!text-xs">
                   {m.content ? (
-                    <MarkdownViewer content={m.content} />
+                    <MarkdownViewer content={m.content} allowImages={false} />
                   ) : streamingHere ? (
                     <ThinkingIndicator />
                   ) : null}

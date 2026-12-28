@@ -241,3 +241,20 @@ Usage and provider limits are documented in [AI-CHAT.md](docs/AI-CHAT.md).
 - [x] Keep the composer visible at 1440×900, 1280×600, 390×844 and 390×640.
 - [x] Pass conversation switching, history-error and general layout browser suites;
   verify the updated frontend is served on port 8765.
+
+## Engagement-wide assistant context
+
+- [x] Inventory engagement records and add scoped, paginated list/search/read tools.
+- [x] Cover findings, Semgrep/code-review records, imported Nmap/tool data, scope,
+  assets, notes, activity, checklists, evidence metadata and report text/reviews.
+- [x] Add lazy source lookup for repositories associated by engagement scans/reviews;
+  preserve administrator-only library access and no-follow containment.
+- [x] Stream lookup progress and answers without adding preview/checkbox steps.
+- [x] Verify source route tracing, associated-repository boundaries, symlink/secret
+  file exclusions and source administrator access through synthetic API tests.
+- [x] Pass all 91 backend tests and 13 browser suites, including desktop/narrow
+  layout, streamed lookup events, partial-reply retention and blocked remote images.
+- [x] Update port 8765, verify health/new endpoint/current frontend, and retain
+  existing engagement data and provider configuration without a schema change.
+
+Coverage, permissions and retained-data limits are documented in [AI chat](docs/AI-CHAT.md).

@@ -1,11 +1,13 @@
 /**
  * Parse one buffer-chunk of SSE data from /api/assistant/chat.
- * Returns deltas (content tokens), any error string, and the unconsumed remainder.
+ * Returns content tokens, lookup progress, context notices, errors and the unconsumed remainder.
  */
 export function parseSseLines(buffer) {
   const lines = buffer.split('\n');
   const rest = lines.pop() ?? '';
   const deltas = [];
+  const lookups = [];
+  const notices = [];
   let hadError = null;
   for (const line of lines) {
     const trimmed = line.trim();
@@ -18,11 +20,13 @@ export function parseSseLines(buffer) {
         hadError = j.error.message;
         continue;
       }
+      if (typeof j.context_notice === 'string') notices.push(j.context_notice);
+      if (j.context_lookup && typeof j.context_lookup.tool === 'string') lookups.push(j.context_lookup);
       const c = j.choices?.[0]?.delta?.content;
       if (typeof c === 'string' && c.length) deltas.push(c);
     } catch {
       /* ignore partial JSON */
     }
   }
-  return { rest, deltas, hadError };
+  return { rest, deltas, hadError, lookups, notices };
 }
