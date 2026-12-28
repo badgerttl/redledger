@@ -82,3 +82,12 @@
 - Return actionable storage errors when directory creation or file writes fail.
 - Cover the default, explicit overrides, denied storage and the browser folder picker
   with synthetic regression fixtures. No AI analysis is invoked by these tests.
+
+### Built-in local Semgrep scanning
+
+- Upload/select source folders and start bounded background scans from the Semgrep
+  tab, with status, cancellation, failure/partial reporting and durable history.
+- Bundle an original, versioned offline baseline and isolated hash-locked Semgrep
+  runtime; preserve JSON import and existing AI review workflows.
+- Retain existing results, deduplicate repeat matches, protect source boundaries,
+  and add migration 6 plus backup/restore and authorization coverage.
