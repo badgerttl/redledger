@@ -10,6 +10,10 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
     import json
     import zipfile
     import sqlite3
+    import io
+    import uuid
+    from PIL import Image
+    from fastapi.testclient import TestClient as AnonymousClient
     from backend.models import EngagementNote, FindingNote, ChatMessage, Setting, FindingHistory
     with TestClient(app) as client:
         with SessionLocal() as db:
@@ -24,8 +28,20 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
                         ChatMessage(context_type="engagement", context_id=eng.id, role="user", content="Synthetic chat"),
                         Setting(key="synthetic-retention", value="Synthetic setting")])
             db.commit()
-            eid = eng.id
-        assert client.post(f"/api/engagements/{eid}/report", json={}).status_code == 200
+            eid, fid = eng.id, finding.id
+        image = io.BytesIO()
+        Image.new('RGB', (16, 16), 'white').save(image, format='PNG')
+        evidence = client.post(f'/api/findings/{fid}/screenshots', files={'file': ('synthetic-recovery.png', image.getvalue(), 'image/png')}).json()['id']
+        derivative = client.post(f'/api/screenshots/{evidence}/redactions', json={'rectangles': [[0, 0, 8, 8]], 'note': 'Synthetic retained derivative'}).json()['id']
+        assert client.patch(f'/api/findings/{fid}', json={'verification_evidence_ids': [derivative]}).status_code == 200
+        revision = client.post(f"/api/engagements/{eid}/report", json={}).json()['revision_id']
+        username = 'synthetic_recovery_reviewer_' + uuid.uuid4().hex[:8]
+        user = client.post('/api/auth/users', json={'username': username, 'password': 'Synthetic-reviewer-recovery-2026'}).json()
+        assert client.put(f'/api/auth/engagements/{eid}/members', json={'user_id': user['id'], 'role': 'editor'}).status_code == 200
+        with AnonymousClient(app) as reviewer:
+            login = reviewer.post('/api/auth/login', json={'username': username, 'password': 'Synthetic-reviewer-recovery-2026'})
+            reviewer.headers['X-CSRF-Token'] = login.json()['csrf_token']
+            assert reviewer.post(f'/api/engagements/{eid}/report/revisions/{revision}/reviews', json={'decision': 'approved', 'comment': 'Synthetic retained sign-off'}).status_code == 201
     archive = tmp_path / "private.zip"
     destination = tmp_path / "restored"
     def run(*args):
@@ -50,13 +66,31 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
                     expected.append(tuple(values))
                 source_rows = expected
             assert restored_rows == source_rows, table
-    smoke = subprocess.run([sys.executable, "-c",
+    smoke_command = [sys.executable, "-c",
         "from backend.tests.client import TestClient; from backend.main import app; "
         "client = TestClient(app).__enter__(); "
         "response = client.get('/api/engagements/" + str(eid) + "/report/download?format=pdf'); "
-        "assert response.status_code == 200; assert response.content.startswith(b'%PDF')"],
+        "assert response.status_code == 200; assert response.content.startswith(b'%PDF'); "
+        "history = client.get('/api/engagements/" + str(eid) + "/report/revisions').json(); "
+        "assert history[0]['reviews'][0]['comment'] == 'Synthetic retained sign-off'; "
+        "finding = client.get('/api/findings/" + str(fid) + "').json(); "
+        "assert finding['verification_evidence_ids'] == [" + str(derivative) + "]; "
+        "assert client.get('/api/screenshots/" + str(evidence) + "/file').status_code == 200; "
+        "assert client.get('/api/screenshots/" + str(derivative) + "/file').status_code == 200"]
+    smoke = subprocess.run(smoke_command,
         env={**os.environ, "DATA_DIR": str(destination)}, capture_output=True, text=True)
     assert smoke.returncode == 0, smoke.stderr
+    mount_source, runtime_root = tmp_path / "mount-source", tmp_path / "mounted-runtime"
+    result = run("restore", "--archive", archive, "--destination", mount_source, "--runtime-data-dir", runtime_root)
+    assert result.returncode == 0, result.stderr
+    with sqlite3.connect(mount_source / "offsec.db") as connection:
+        assert all(value.startswith(str(runtime_root) + "/") for (value,) in connection.execute("SELECT file_path FROM screenshots"))
+    mount_source.rename(runtime_root)  # Simulate mounting the restored storage at its runtime location.
+    smoke = subprocess.run(smoke_command, env={**os.environ, "DATA_DIR": str(runtime_root)}, capture_output=True, text=True)
+    assert smoke.returncode == 0, smoke.stderr
+    rejected = run("restore", "--archive", archive, "--destination", tmp_path / "invalid-runtime", "--runtime-data-dir", "relative/path")
+    assert rejected.returncode != 0
+    assert not (tmp_path / "invalid-runtime").exists()
     assert run("restore", "--archive", archive, "--destination", destination).returncode != 0
     damaged = tmp_path / "damaged.zip"
     with zipfile.ZipFile(archive) as source, zipfile.ZipFile(damaged, "w") as target:
@@ -70,7 +104,7 @@ def test_recovery_remaps_files_and_refuses_missing_evidence(tmp_path):
     import sqlite3
     from backend.recovery import create_backup, restore_backup
     import pytest
-    source = tmp_path / "source"
+    source = tmp_path / "source #?"
     source.mkdir()
     uploads = source / "uploads"
     uploads.mkdir()

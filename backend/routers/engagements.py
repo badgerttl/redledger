@@ -1,4 +1,5 @@
 from pathlib import Path
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -99,8 +100,9 @@ def update_engagement(engagement_id: int, body: EngagementUpdate, db: Session = 
     return _serialize(eng)
 
 
-def _purge_engagement_disk_files(engagement_id: int, db: Session) -> None:
-    """Remove screenshot files and generated report files for this engagement before DB delete."""
+def _engagement_disk_files(engagement_id: int, db: Session) -> list[Path]:
+    """Collect managed files; callers must commit the deletion before unlinking."""
+    paths = []
     upload_root = UPLOAD_DIR.resolve()
     screenshots = (
         db.query(Screenshot)
@@ -115,19 +117,24 @@ def _purge_engagement_disk_files(engagement_id: int, db: Session) -> None:
             p.relative_to(upload_root)
         except (ValueError, OSError):
             continue
-        try:
-            if p.is_file():
-                p.unlink()
-        except OSError:
-            pass
+        paths.append(p)
 
     if REPORT_DIR.exists():
         for p in REPORT_DIR.glob(f"engagement_{engagement_id}_report*"):
-            try:
-                if p.is_file():
-                    p.unlink()
-            except OSError:
-                pass
+            if not p.is_symlink():
+                paths.append(p)
+    return paths
+
+
+def _purge_committed_files(paths):
+    failures = 0
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            failures += 1
+    if failures:
+        logging.getLogger(__name__).warning("Deletion committed; %d managed files remain for private storage cleanup", failures)
 
 
 @router.delete("/engagements/{engagement_id}", status_code=204)
@@ -135,7 +142,7 @@ def delete_engagement(engagement_id: int, db: Session = Depends(get_db)):
     eng = db.query(Engagement).filter(Engagement.id == engagement_id).first()
     if not eng:
         raise HTTPException(404, "Engagement not found")
-    _purge_engagement_disk_files(engagement_id, db)
+    disk_files = _engagement_disk_files(engagement_id, db)
     asset_ids = [asset.id for asset in eng.assets]
     db.query(ChatMessage).filter(or_(
         (ChatMessage.context_type == "engagement") & (ChatMessage.context_id == engagement_id),
@@ -156,3 +163,4 @@ def delete_engagement(engagement_id: int, db: Session = Depends(get_db)):
     db.query(EngagementMember).filter_by(engagement_id=engagement_id).delete()
     db.delete(eng)
     db.commit()
+    _purge_committed_files(disk_files)
