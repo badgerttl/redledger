@@ -6,7 +6,7 @@ import os
 from typing import Any, AsyncIterator
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -232,3 +232,43 @@ async def chat_completions(body: ChatRequest):
             "X-Accel-Buffering": "no",
         },
     )
+
+
+class EngagementChatRequest(ChatRequest):
+    thread_id: str | None = Field(default=None, max_length=36)
+
+
+@router.post('/engagements/{engagement_id}/chat')
+async def engagement_chat(engagement_id: int, body: EngagementChatRequest, request: Request):
+    from backend.engagement_chat import start_chat
+    return await start_chat(engagement_id, body, request)
+
+
+from uuid import UUID
+from fastapi import Response
+
+
+class ChatRunRequest(ChatRequest):
+    request_id: UUID
+    model: str = Field(min_length=1, max_length=200)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=500)
+
+
+@router.post('/engagements/{engagement_id}/threads/{thread_id}/runs', status_code=201)
+async def create_chat_run(engagement_id: int, thread_id: str, body: ChatRunRequest, request: Request, response: Response):
+    from backend import chat_runs
+    result, created = await chat_runs.create(engagement_id, thread_id, body, request.state.user_id)
+    response.status_code = 201 if created else 200
+    return result
+
+
+@router.get('/engagements/{engagement_id}/threads/{thread_id}/runs/latest')
+def latest_chat_run(engagement_id: int, thread_id: str):
+    from backend import chat_runs
+    return chat_runs.latest(engagement_id, thread_id)
+
+
+@router.post('/engagements/{engagement_id}/threads/{thread_id}/runs/{run_id}/cancel')
+async def cancel_chat_run(engagement_id: int, thread_id: str, run_id: str):
+    from backend import chat_runs
+    return await chat_runs.cancel(engagement_id, thread_id, run_id)

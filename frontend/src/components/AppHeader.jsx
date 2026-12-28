@@ -1,11 +1,13 @@
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight, LogOut, Menu } from 'lucide-react';
 import { useEngagement } from '../context/EngagementContext';
+import { useChatNotifications } from '../context/ChatNotificationsContext';
 import { useAuth } from './AuthGate';
 
 const SECTIONS = { scope: 'Scope', activity: 'Activity', assets: 'Assets', findings: 'Findings', evidence: 'Evidence', credentials: 'Credentials', 'tool-output': 'Tool output', checklists: 'Checklists', assistant: 'Assistant', 'code-review': 'Code review', report: 'Reports', guides: 'Guides', payloads: 'Payloads', settings: 'Settings' };
 export default function AppHeader({ navigationOpen, onOpenNavigation, navigationToggle }) {
   const { current } = useEngagement();
+  const { unreadCount } = useChatNotifications();
   const user = useAuth();
   const { pathname } = useLocation();
   const scoped = /^\/e\/\d+/.test(pathname);
@@ -13,7 +15,9 @@ export default function AppHeader({ navigationOpen, onOpenNavigation, navigation
   const section = scoped ? SECTIONS[parts[2]] || 'Dashboard' : SECTIONS[parts[0]] || 'Engagements';
   return <header className="app-header flex items-center justify-between gap-3 px-3 md:px-6 lg:px-8 shrink-0">
     <div className="flex min-w-0 items-center gap-3">
-      <button ref={navigationToggle} type="button" className="btn-ghost md:hidden !p-2 shrink-0" aria-label="Open navigation" aria-expanded={navigationOpen} aria-controls="primary-navigation" onClick={onOpenNavigation}><Menu className="w-5 h-5" /></button>
+      <button ref={navigationToggle} type="button" className="btn-ghost relative md:hidden !p-2 shrink-0" aria-label="Open navigation" aria-expanded={navigationOpen} aria-controls="primary-navigation" aria-describedby={unreadCount > 0 ? 'assistant-mobile-unread' : undefined} onClick={onOpenNavigation}><Menu className="w-5 h-5" />
+        {unreadCount > 0 && <span id="assistant-mobile-unread" aria-label={`${unreadCount} unread ${unreadCount === 1 ? 'reply' : 'replies'}`} className="absolute -right-1 -top-1 rounded-full bg-accent px-1.5 text-[0.625rem] font-semibold leading-4 text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+      </button>
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0 text-xs">
         <Link to="/" className="text-text-muted hover:text-text-primary hidden sm:inline shrink-0">Workspace</Link>
         <ChevronRight className="hidden sm:block w-3 h-3 text-text-muted shrink-0" aria-hidden="true" />

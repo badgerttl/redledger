@@ -137,3 +137,46 @@
   existing messages in Previous conversation and retains legacy API compatibility.
 - Include new conversations in private recovery and asset/engagement deletion cleanup;
   verify authorization, upgrade and restore with synthetic fixtures.
+
+- Fix outer-page scrolling in the Assistant at shorter window heights. Keep the
+  composer visible, scroll messages and topics independently, and use a compact
+  horizontal topic list on narrow screens.
+
+### Engagement-aware assistant
+
+- Connect main-assistant conversations to engagement-scoped scope, assets, findings,
+  imported tool outputs including Nmap, Semgrep results, code reviews, notes,
+  evidence metadata, report text/reviews and related records through paginated tools.
+- Add read-only source listing/search/reading for associated Semgrep and AI-review
+  repositories, allowing route tracing without sending the whole repository upfront.
+- Stream grounded replies and lookup progress; preserve direct Send and shared model
+  settings. Keep unrelated conversations, credential secrets and unassociated source
+  out of context, with administrator-only access to the shared repository library.
+- Document retained-data limitations, including historical Nmap XML truncation,
+  binary evidence exclusions, source budgets and incomplete lookup coverage.
+- Preserve partial assistant replies on provider interruptions, and prevent automatic
+  fetching of model-generated image URLs in chat.
+
+- Fix valid larger tool-call batches being rejected as unusable assistant replies.
+  Retain the 48-lookup total budget while accepting batches larger than four.
+- Distinguish provider timeouts, empty replies and malformed streams using safe
+  diagnostic codes without exposing prompts or provider error bodies.
+
+### Background assistant conversations
+
+- Save questions immediately and generate replies independently of the Assistant
+  page. Navigate away, reload or ask in another chat while replies are pending.
+- Show per-conversation progress and cancel only the selected reply. Retain
+  partial answers and tab drafts, with duplicate-send protection for retries.
+- Add migration 10 for durable generation status, engagement-scoped access,
+  deletion safeguards and private recovery. Interrupted server jobs retain
+  messages and are never automatically resent to the provider.
+
+### Unread assistant replies
+
+- Show unread reply badges on conversations and a total in the current
+  engagement's Assistant navigation, including when working in other sections.
+- Keep read receipts per account across reloads. Mark only loaded replies in
+  the visible conversation read; background tabs and pending replies stay distinct.
+- Add migration 11 and include read receipts in private recovery and deletion
+  cleanup without changing existing messages.

@@ -6,6 +6,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { EngagementProvider, useEngagement } from './context/EngagementContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { CodeReviewScanProvider } from './context/CodeReviewScanContext';
+import { ChatNotificationsProvider } from './context/ChatNotificationsContext';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
 import Scope from './pages/Scope';
@@ -46,6 +47,7 @@ function ContentWidth({ children }) {
 }
 
 export default function App() {
+  const assistantPage = /\/assistant\/?$/.test(useLocation().pathname);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const navigationToggle = useRef(null);
   return (
@@ -54,12 +56,13 @@ export default function App() {
     <SettingsProvider>
     <CodeReviewScanProvider>
     <EngagementProvider>
+    <ChatNotificationsProvider>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] btn-primary">Skip to content</a>
       <div className="flex h-dvh overflow-hidden">
         <Sidebar mobileOpen={navigationOpen} onMobileChange={setNavigationOpen} toggleRef={navigationToggle} />
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
         <AppHeader navigationOpen={navigationOpen} onOpenNavigation={() => setNavigationOpen(true)} navigationToggle={navigationToggle} />
-        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 py-6 md:px-6 lg:px-8 lg:py-7 app-main data-dense">
+        <main id="main-content" tabIndex={-1} className={`flex-1 min-w-0 min-h-0 px-4 md:px-6 lg:px-8 app-main data-dense ${assistantPage ? 'overflow-hidden py-3 lg:py-4' : 'overflow-y-auto py-6 lg:py-7'}`}>
           <ContentWidth>
             <Routes>
               <Route path="/" element={<Dashboard key="list" />} />
@@ -89,6 +92,7 @@ export default function App() {
         </main>
         </div>
       </div>
+    </ChatNotificationsProvider>
     </EngagementProvider>
     </CodeReviewScanProvider>
     </SettingsProvider>

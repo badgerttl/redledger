@@ -233,3 +233,72 @@ budgets are disclosed in the UI and [SEMGREP.md](docs/SEMGREP.md).
   configuration, save a private pre-upgrade database snapshot, and verify health.
 
 Usage and provider limits are documented in [AI-CHAT.md](docs/AI-CHAT.md).
+
+## Assistant scroll containment
+
+- [x] Reproduce outer main-window scrolling with a long conversation and many topics.
+- [x] Remove the fixed minimum height and contain scrolling inside messages/topics.
+- [x] Keep the composer visible at 1440×900, 1280×600, 390×844 and 390×640.
+- [x] Pass conversation switching, history-error and general layout browser suites;
+  verify the updated frontend is served on port 8765.
+
+## Engagement-wide assistant context
+
+- [x] Inventory engagement records and add scoped, paginated list/search/read tools.
+- [x] Cover findings, Semgrep/code-review records, imported Nmap/tool data, scope,
+  assets, notes, activity, checklists, evidence metadata and report text/reviews.
+- [x] Add lazy source lookup for repositories associated by engagement scans/reviews;
+  preserve administrator-only library access and no-follow containment.
+- [x] Stream lookup progress and answers without adding preview/checkbox steps.
+- [x] Verify source route tracing, associated-repository boundaries, symlink/secret
+  file exclusions and source administrator access through synthetic API tests.
+- [x] Pass all 91 backend tests and 13 browser suites, including desktop/narrow
+  layout, streamed lookup events, partial-reply retention and blocked remote images.
+- [x] Update port 8765, verify health/new endpoint/current frontend, and retain
+  existing engagement data and provider configuration without a schema change.
+
+Coverage, permissions and retained-data limits are documented in [AI chat](docs/AI-CHAT.md).
+
+## Semgrep SQL question/provider compatibility
+
+- [x] Reproduce the reported generic error using a valid six-call lookup batch.
+- [x] Accept larger batches while preserving the 48-lookup total budget.
+- [x] Verify batch handling, budget exhaustion and safe provider error codes through
+  synthetic FastAPI regressions (12 focused tests).
+- [x] Verify the same question with `deepseek-v4.1-flash:cloud` against 85
+  synthetic findings, including richer SQL records; provider replies succeed.
+- [x] Pass all 94 backend tests and deploy on port 8765.
+
+A retry on the user engagement was requested; its result has not yet been confirmed.
+
+## Assistant background replies and concurrent conversations
+
+- [x] Save each question before starting generation; keep replies running after
+  navigating away, switching conversations or refreshing the page.
+- [x] Permit concurrent replies in separate conversations, with independent
+  progress and Stop controls and one pending reply per conversation.
+- [x] Retain partial replies and mark unfinished jobs interrupted after server
+  restart or restored-backup startup; never automatically resend them.
+- [x] Add migration 10, scoped job APIs, duplicate-send protection, deletion
+  safeguards and complete private recovery coverage.
+- [x] Preserve tab drafts, shared model settings, URL selection, Markdown rendering
+  and the existing desktop/narrow scroll layout.
+- [x] Pass all 97 synthetic backend tests and 14 browser suites, including
+  navigation during generation, concurrent replies, cancellation, recovery and
+  desktop/narrow scroll containment.
+- [x] Update port 8765 with a private pre-migration database snapshot; verify
+  health, new API routes and the current frontend while retaining provider settings.
+
+Generation runs in the existing single server process. The configured provider
+may queue concurrent requests internally. See [AI chat](docs/AI-CHAT.md).
+
+## Unread assistant replies
+
+- [x] Show unread reply counts on conversation tabs and the Assistant navigation
+  while working elsewhere in the current engagement, including narrow layouts.
+- [x] Persist read receipts per account; opening a visible, successfully loaded
+  conversation clears only its displayed replies. Background tabs do not clear them.
+- [x] Verify account and engagement isolation, pending versus finished replies,
+  reload persistence, legacy conversations, migration, deletion and recovery.
+- [x] Pass all 100 synthetic backend tests and 15 browser suites; update port 8765
+  after a private database snapshot and verify health, API and frontend delivery.

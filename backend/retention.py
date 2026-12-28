@@ -43,6 +43,13 @@ def quarantine_orphan_references(engine):
                 operation = f'UPDATE "{table}" SET "{detach}" = NULL' if detach else f'DELETE FROM "{table}"'
                 connection.execute(text(f'{operation} WHERE {where}'), {key: row[key] for key in keys})
 
+        tables = {row[0] for row in connection.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        message_columns = {row[1] for row in connection.execute(text('PRAGMA table_info(chat_messages)'))}
+        if 'chat_runs' in tables and 'thread_id' in message_columns:
+            process('chat_runs',
+                    "NOT EXISTS (SELECT 1 FROM chat_threads t WHERE t.id=chat_runs.thread_id AND t.context_type='engagement' AND t.context_id=chat_runs.engagement_id) OR NOT EXISTS (SELECT 1 FROM engagements e WHERE e.id=chat_runs.engagement_id) OR NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.id=chat_runs.user_message_id AND m.thread_id=chat_runs.thread_id) OR NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.id=chat_runs.assistant_message_id AND m.thread_id=chat_runs.thread_id)",
+                    ['id'], reason='Chat run references are missing or inconsistent; retained privately')
+
         for context, target in (('asset', 'assets'), ('engagement', 'engagements')):
             process('chat_messages',
                     f'context_type = :context AND NOT EXISTS (SELECT 1 FROM {target} WHERE {target}.id = chat_messages.context_id)',
@@ -52,6 +59,11 @@ def quarantine_orphan_references(engine):
                     f'context_type = :context AND NOT EXISTS (SELECT 1 FROM {target} WHERE {target}.id = chat_threads.context_id)',
                     ['id'], parameters={'context': context},
                     reason=f'Referenced {context} is missing; original conversation ownership cannot be inferred')
+
+        if 'chat_thread_reads' in tables:
+            process('chat_thread_reads',
+                    "NOT EXISTS (SELECT 1 FROM chat_threads t WHERE t.id=chat_thread_reads.thread_id) OR NOT EXISTS (SELECT 1 FROM auth_users u WHERE u.id=chat_thread_reads.user_id)",
+                    ['user_id', 'thread_id'], reason='Personal chat read position has no account or conversation; retained privately')
 
         for table, keys in (
             ('credential_asset', ['credential_id', 'asset_id']),

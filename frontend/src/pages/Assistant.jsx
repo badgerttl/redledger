@@ -13,10 +13,10 @@ import {
   getEffectiveAssistantContextLimit,
   pruneMessagesToFit,
 } from '../assistant/contextUsage';
-import { parseSseLines } from '../assistant/sseUtils';
 import { ASSISTANT_MODEL_STORAGE_KEY } from '../assistant/storageKeys';
 import { useEngagement } from '../context/EngagementContext';
 import { useSettings } from '../context/SettingsContext';
+import { useChatNotifications } from '../context/ChatNotificationsContext';
 
 function ThinkingIndicator() {
   return (
@@ -44,14 +44,30 @@ export default function Assistant() {
   const [searchParams, setSearchParams] = useSearchParams();
   const threadId = searchParams.get('chat') || '';
   const threadRoot = `/chat/engagement/${engagementId}/threads`;
-  const [threads, setThreads] = useState([]);
-  const [threadsLoading, setThreadsLoading] = useState(true);
-  const [threadsError, setThreadsError] = useState('');
+  const { threads, setThreads, loading: threadsLoading, error: threadsError, refresh: refreshThreads, markRead } = useChatNotifications();
   const [threadBusy, setThreadBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [renaming, setRenaming] = useState(false);
   const [titleInput, setTitleInput] = useState('');
-  const drafts = useRef({});
+  const submittingRef = useRef(new Set());
+  const [submittingKeys, setSubmittingKeys] = useState(new Set());
+  const [activeRun, setActiveRun] = useState(null);
+  const [runStatuses, setRunStatuses] = useState({});
+  const runRoot = `/assistant/engagements/${engagementId}/threads/${threadId}/runs`;
+  const draftKey = key => `redledger:assistant-draft:${key}`;
+  const readDraft = key => { try { return sessionStorage.getItem(draftKey(key)) || ''; } catch { return ''; } };
+  const saveDraft = (key, value) => { try { if (value) sessionStorage.setItem(draftKey(key), value); else sessionStorage.removeItem(draftKey(key)); } catch { /* Storage may be unavailable. */ } };
+  const mutationVersion = useRef(0);
+  const requestIds = useRef({});
+  const pendingKey = key => `redledger:assistant-request:${key}`;
+  const readPending = key => {
+    if (requestIds.current[key]) return requestIds.current[key];
+    try { return JSON.parse(sessionStorage.getItem(pendingKey(key)) || 'null'); } catch { return null; }
+  };
+  const savePending = (key, value) => {
+    requestIds.current[key] = value;
+    try { if (value) sessionStorage.setItem(pendingKey(key), JSON.stringify(value)); else sessionStorage.removeItem(pendingKey(key)); } catch { /* Keep the in-memory retry ID. */ }
+  };
   const activeKey = `${engagementId}:${threadId}`;
   const activeKeyRef = useRef(activeKey);
   activeKeyRef.current = activeKey;
@@ -70,13 +86,13 @@ export default function Assistant() {
   const model = settings.assistant_model || localStorage.getItem(ASSISTANT_MODEL_STORAGE_KEY) || '';
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const loading = submittingKeys.has(activeKey) || ['queued', 'running'].includes(activeRun?.status);
   const [historyError, setHistoryError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyReload, setHistoryReload] = useState(0);
+  const [loadedHistoryKey, setLoadedHistoryKey] = useState('');
   const [modelsLoading, setModelsLoading] = useState(true);
   const scrollContainerRef = useRef(null);
-  const chatAbortRef = useRef(null);
   /** When true, new tokens scroll the panel to the bottom; user scrolling up clears until they return to the bottom. */
   const stickToBottomRef = useRef(true);
   const [noteSelectionUi, setNoteSelectionUi] = useState(null);
@@ -98,39 +114,86 @@ export default function Assistant() {
   }, [engagementId, selectEngagement]);
 
   useEffect(() => {
-    return () => {
-      chatAbortRef.current?.abort();
-    };
-  }, []);
+    if (!threadId && threads.length && !threadsLoading) selectThread(threads[0].id, true);
+  }, [engagementId, threadId, threads, threadsLoading]);
 
   useEffect(() => {
-    if (!engagementId) return;
-    let cancelled = false;
-    setThreadsLoading(true); setThreadsError('');
-    api.get(threadRoot).then(({ data }) => {
-      if (cancelled) return;
-      setThreads(data);
-      if (!searchParams.get('chat') && data.length) selectThread(data[0].id, true);
-    }).catch(() => { if (!cancelled) setThreadsError('Conversations could not be loaded. Retry before sending.'); })
-      .finally(() => { if (!cancelled) setThreadsLoading(false); });
-    return () => { cancelled = true; };
-  }, [engagementId, historyReload]);
+    if (historyReload) refreshThreads();
+  }, [historyReload, refreshThreads]);
 
   useEffect(() => {
-    chatAbortRef.current?.abort();
-    setLoading(false); setRenaming(false); setNoteSelectionUi(null);
-    setInput(drafts.current[activeKey] || '');
+    setActiveRun(null); setRenaming(false); setNoteSelectionUi(null);
+    setInput(readDraft(activeKey));
     stickToBottomRef.current = true;
-    setMessages([]); setHistoryError('');
+    setMessages([]); setHistoryError(''); setLoadedHistoryKey('');
     if (!engagementId || !threadId) { setHistoryLoading(false); return; }
     let cancelled = false;
+    let timer;
+    let loaded = false;
+    let pollDelay = 1000;
     setHistoryLoading(true);
-    api.get(`${threadRoot}/${threadId}/messages`)
-      .then(({ data }) => { if (!cancelled) setMessages(data); })
-      .catch(() => { if (!cancelled) setHistoryError('Chat history could not be loaded. Retry before sending.'); })
-      .finally(() => { if (!cancelled) setHistoryLoading(false); });
-    return () => { cancelled = true; };
+    const refresh = async () => {
+      const version = mutationVersion.current;
+      try {
+        const [history, run] = await Promise.all([
+          api.get(`${threadRoot}/${threadId}/messages`),
+          api.get(`${runRoot}/latest`),
+        ]);
+        if (cancelled || version !== mutationVersion.current) return;
+        const pending = readPending(activeKey);
+        if (pending && pending.id === run.data?.request_id) {
+          if (readDraft(activeKey).trim() === pending.text) {
+            saveDraft(activeKey, '');
+            setInput('');
+          }
+          savePending(activeKey, null);
+        }
+        setMessages(history.data.map(message => run.data && message.id === run.data.assistant_message_id
+          ? { ...message, content: run.data.content || message.content } : message));
+        setActiveRun(run.data);
+        setLoadedHistoryKey(activeKey);
+        setRunStatuses(previous => ({ ...previous, [threadId]: run.data?.status }));
+        loaded = true;
+        pollDelay = ['queued', 'running'].includes(run.data?.status) ? 1000 : 5000;
+        setHistoryError('');
+      } catch {
+        pollDelay = 1000;
+        if (!cancelled) setHistoryError(loaded
+          ? 'Chat updates could not be loaded. Saved messages are retained; retrying…'
+          : 'Chat history could not be loaded. Retry before sending.');
+      } finally {
+        if (!cancelled) {
+          setHistoryLoading(false);
+          timer = setTimeout(refresh, pollDelay);
+        }
+      }
+    };
+    refresh();
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [engagementId, threadId, historyReload]);
+
+  useEffect(() => {
+    if (loadedHistoryKey !== activeKey || historyLoading || historyError || !threadId) return;
+    const acknowledgeVisible = () => {
+      if (document.visibilityState !== 'visible' || !isChatNearBottom(scrollContainerRef.current)) return;
+      const eligible = activeThread?.latest_reply_id || 0;
+      const pendingId = ['queued', 'running'].includes(activeRun?.status) ? activeRun.assistant_message_id : null;
+      const displayed = messages.filter(message => message.role === 'assistant' && message.content?.trim()
+        && Number.isInteger(message.id) && message.id <= eligible && message.id !== pendingId);
+      const messageId = Math.max(0, ...displayed.map(message => message.id));
+      if (messageId) markRead(threadId, messageId);
+    };
+    const panel = scrollContainerRef.current;
+    const frame = requestAnimationFrame(acknowledgeVisible);
+    panel?.addEventListener('scroll', acknowledgeVisible, { passive: true });
+    document.addEventListener('visibilitychange', acknowledgeVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      panel?.removeEventListener('scroll', acknowledgeVisible);
+      document.removeEventListener('visibilitychange', acknowledgeVisible);
+    };
+  }, [activeKey, loadedHistoryKey, historyLoading, historyError, messages, activeRun,
+    activeThread?.latest_reply_id, threadId, markRead]);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -224,7 +287,7 @@ export default function Assistant() {
 
 
   const newChat = async () => {
-    if (loading || threadBusy || !engagementId) return;
+    if (threadBusy || !engagementId) return;
     setThreadBusy(true);
     try {
       const { data } = await api.post(threadRoot, { title: 'New chat' });
@@ -248,150 +311,63 @@ export default function Assistant() {
     try {
       await api.delete(`${threadRoot}/${target.id}`);
       const remaining = threads.filter(thread => thread.id !== target.id);
-      setThreads(remaining); delete drafts.current[`${engagementId}:${target.id}`];
+      setThreads(remaining); saveDraft(`${engagementId}:${target.id}`, ''); savePending(`${engagementId}:${target.id}`, null);
       if (threadId === target.id) selectThread(remaining[0]?.id || '', true);
       toast.success('Conversation deleted');
     } catch { toast.error('Conversation could not be deleted. Your history is still available.'); }
     finally { setThreadBusy(false); }
   };
 
-  const stopGeneration = useCallback(() => {
-    chatAbortRef.current?.abort();
-  }, []);
+  const stopGeneration = async () => {
+    if (!activeRun?.id) return;
+    const requestKey = activeKey;
+    try {
+      const { data } = await api.post(`${runRoot}/${activeRun.id}/cancel`);
+      mutationVersion.current += 1;
+      if (activeKeyRef.current === requestKey) setActiveRun(data);
+    } catch { toast.error('Could not stop this reply. Please retry.'); }
+  };
 
   const send = async () => {
     const text = input.trim();
-    if (!text || !model || historyLoading || historyError || threadsError || loading || !engagementId || !threadId) return;
+    if (!text || !model || historyLoading || historyError || threadsError || loading || !engagementId || !threadId || submittingRef.current.has(activeKey)) return;
     const requestKey = activeKey;
-    const savePath = `${threadRoot}/${threadId}/messages`;
-    const updateMessages = change => { if (activeKeyRef.current === requestKey) setMessages(change); };
-
+    mutationVersion.current += 1;
+    submittingRef.current.add(requestKey);
+    setSubmittingKeys(new Set(submittingRef.current));
     stickToBottomRef.current = true;
-
-    const userMsg = { role: 'user', content: text };
-    const nextMessages = [...messages, userMsg];
-    updateMessages(nextMessages);
-    setInput('');
-    drafts.current[requestKey] = '';
-    setLoading(true);
-
-    let assistantContent = '';
-    let shouldSave = true;
-
-    updateMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
-
+    const nextMessages = [...messages.filter(message => message.content), { role: 'user', content: text }];
     const systemText = settings.assistant_system_prompt?.trim() || '';
     const contextLimit = getEffectiveAssistantContextLimit(selectedModelMeta, settings.assistant_context_limit);
     const { pruned, trimmed } = pruneMessagesToFit(nextMessages, systemText, contextLimit);
     if (trimmed) toast('Context trimmed — oldest messages removed to fit token budget', { icon: '✂️' });
     const apiMessages = [];
-    if (systemText) {
-      apiMessages.push({ role: 'system', content: systemText });
-    }
+    if (systemText) apiMessages.push({ role: 'system', content: systemText });
     apiMessages.push(...pruned.map(({ role, content }) => ({ role, content })));
-
-    const ac = new AbortController();
-    chatAbortRef.current = ac;
-
-    const decoder = new TextDecoder();
-    let carry = '';
-
+    const pending = readPending(requestKey);
+    const requestId = pending?.text === text ? pending.id : crypto.randomUUID();
+    savePending(requestKey, { text, id: requestId });
     try {
-      const res = await fetch('/api/assistant/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': api.defaults.headers.common['X-CSRF-Token'] || '' },
-        body: JSON.stringify({
-          model,
-          messages: apiMessages,
-          stream: true,
-        }),
-        signal: ac.signal,
+      const { data } = await api.post(runRoot, {
+        model, messages: apiMessages, request_id: requestId,
       });
-
-      if (!res.ok) {
-        const errText = await res.text().catch(() => res.statusText);
-        throw new Error(errText || `HTTP ${res.status}`);
-      }
-
-      const reader = res.body?.getReader();
-      if (!reader) throw new Error('No response body');
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        carry += decoder.decode(value, { stream: true });
-        const { rest, deltas, hadError } = parseSseLines(carry);
-        carry = rest;
-        if (hadError) throw new Error(hadError);
-        if (deltas.length) {
-          assistantContent += deltas.join('');
-          updateMessages((prev) => {
-            const copy = [...prev];
-            const last = copy.length - 1;
-            if (last >= 0 && copy[last].role === 'assistant') {
-              copy[last] = { ...copy[last], content: assistantContent };
-            }
-            return copy;
-          });
-        }
-      }
-
-      const { deltas: tailDeltas, hadError: tailErr } = parseSseLines(carry + '\n');
-      if (tailErr) throw new Error(tailErr);
-      if (tailDeltas.length) {
-        assistantContent += tailDeltas.join('');
-        updateMessages((prev) => {
-          const copy = [...prev];
-          const last = copy.length - 1;
-          if (last >= 0 && copy[last].role === 'assistant') {
-            copy[last] = { ...copy[last], content: assistantContent };
-          }
-          return copy;
-        });
-      }
-    } catch (e) {
-      const aborted =
-        (typeof DOMException !== 'undefined' && e instanceof DOMException && e.name === 'AbortError') ||
-        (e instanceof Error && e.name === 'AbortError');
-      if (aborted) {
-        const { deltas: tailDeltas } = parseSseLines(carry + '\n');
-        if (tailDeltas.length) assistantContent += tailDeltas.join('');
-        updateMessages((prev) => {
-          if (!prev.length || prev[prev.length - 1]?.role !== 'assistant') return prev;
-          const copy = [...prev];
-          const last = copy.length - 1;
-          copy[last] = { ...copy[last], content: assistantContent };
-          return copy;
-        });
-      } else {
-        shouldSave = false;
-        if (activeKeyRef.current === requestKey) { setInput(text); drafts.current[requestKey] = text; }
-        const raw = e instanceof Error ? e.message : String(e);
-        const msg = raw || 'Request failed';
-        toast.error(msg.length > 120 ? `${msg.slice(0, 120)}…` : msg);
-        updateMessages((prev) => {
-          const p = [...prev];
-          if (p.length && p[p.length - 1]?.role === 'assistant') p.pop();
-          if (p.length && p[p.length - 1]?.role === 'user') p.pop();
-          return p;
-        });
-      }
-    } finally {
-      if (chatAbortRef.current === ac) chatAbortRef.current = null;
-      if (activeKeyRef.current === requestKey) setLoading(false);
-    }
-
-    if (shouldSave && assistantContent) {
-      try {
-        await api.post(savePath, [
-          { role: 'user', content: text },
-          { role: 'assistant', content: assistantContent },
+      mutationVersion.current += 1;
+      savePending(requestKey, null);
+      if (readDraft(requestKey).trim() === text) saveDraft(requestKey, '');
+      setRunStatuses(previous => ({ ...previous, [threadId]: data.status }));
+      if (activeKeyRef.current === requestKey) {
+        setInput(previous => previous.trim() === text ? '' : previous);
+        setActiveRun(data);
+        setMessages([...messages,
+          { id: data.user_message_id, role: 'user', content: text },
+          { id: data.assistant_message_id, role: 'assistant', content: data.content || '' },
         ]);
-        if (activeKeyRef.current === requestKey) {
-          const { data } = await api.get(threadRoot);
-          if (activeKeyRef.current === requestKey) setThreads(data);
-        }
-      } catch { toast.error('This reply could not be saved. Copy it before leaving or reloading.'); }
+      }
+    } catch (error) {
+      toast.error(error.message || 'The question could not be sent. Your draft is retained.');
+    } finally {
+      submittingRef.current.delete(requestKey);
+      setSubmittingKeys(new Set(submittingRef.current));
     }
   };
 
@@ -410,8 +386,8 @@ export default function Assistant() {
 
   if (!engagementId) {
     return (
-      <div className="flex h-full min-h-[36rem] flex-col">
-        <div className="page-header shrink-0">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <div className="page-header shrink-0 !mb-3">
           <h1 className="page-title flex items-center gap-2">
             <MessageSquare className="h-6 w-6 text-accent" />
             Assistant
@@ -444,14 +420,14 @@ export default function Assistant() {
   })();
 
   return (
-    <div className="flex h-full min-h-[36rem] flex-col">
-      <div className="page-header shrink-0">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="page-header shrink-0 !mb-3">
         <div>
           <h1 className="page-title flex items-center gap-2">
             <MessageSquare className="h-6 w-6 text-accent" />
             Assistant
           </h1>
-          <p className="mt-1 text-sm text-text-secondary">Separate conversations for {engagementLabel || 'this engagement'}. Each chat keeps its own history.</p>
+          <p className="sr-only">Separate conversations for {engagementLabel || 'this engagement'}. Each chat keeps its own history.</p>
           {!llmConnected && <p className="text-xs text-text-muted">AI is disabled or unavailable. Check the connection in Settings.</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -463,48 +439,50 @@ export default function Assistant() {
             <Settings className="h-4 w-4" />
             Settings
           </NavLink>
-          <button type="button" onClick={loadModels} className="btn-secondary flex items-center gap-2 text-sm" disabled={modelsLoading}>
+          <button type="button" onClick={loadModels} aria-label="Refresh models" className="btn-secondary flex items-center gap-2 text-sm" disabled={modelsLoading}>
             <RefreshCw className={`h-4 w-4 ${modelsLoading ? 'animate-spin' : ''}`} />
-            Refresh models
+            <span className="hidden sm:inline">Refresh models</span>
           </button>
 
         </div>
       </div>
 
-      <p className="mb-3 text-xs text-text-muted">Model: {model || 'Not configured'} · <NavLink to="/settings">Change in Settings</NavLink></p>
+      <p className="mb-3 text-xs text-text-muted" title="Looks up this engagement’s records and associated source; credential secrets and other chats are excluded.">Engagement context connected · {model || 'Choose a model'} · <NavLink to="/settings">Settings</NavLink></p>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-        <aside aria-label="Conversations" className="shrink-0 rounded-xl border border-border bg-card p-3 lg:w-60 lg:overflow-y-auto">
-          <button type="button" className="btn-primary flex w-full items-center justify-center gap-2" onClick={newChat} disabled={loading || threadBusy || threadsLoading}>
+        <aside aria-label="Conversations" className="flex min-h-0 shrink-0 items-center gap-2 rounded-xl border border-border bg-card p-2 lg:w-60 lg:flex-col lg:items-stretch lg:p-3">
+          <button type="button" className="btn-primary flex shrink-0 items-center justify-center gap-2 lg:w-full" onClick={newChat} disabled={threadBusy || threadsLoading}>
             <Plus className="h-4 w-4" /> New chat
           </button>
           {threadsLoading && <p role="status" className="mt-3 text-xs text-text-muted">Loading conversations…</p>}
           {threadsError && <div role="alert" className="mt-3 text-sm">{threadsError}<button className="btn-secondary mt-2" onClick={() => setHistoryReload(value => value + 1)}>Retry conversations</button></div>}
-          <div className="mt-3 flex max-h-32 flex-col gap-1 overflow-y-auto lg:max-h-none">
-            {threads.map(thread => <button key={thread.id} type="button" aria-current={thread.id === threadId ? 'page' : undefined} disabled={loading || threadBusy}
-              onClick={() => selectThread(thread.id)} className={clsx('rounded-lg px-3 py-2 text-left text-sm break-words', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
-              {thread.title}
+          <div className="flex min-h-0 min-w-0 flex-1 gap-1 overflow-x-auto overscroll-contain lg:mt-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
+            {threads.map(thread => <button key={thread.id} type="button" aria-label={thread.title} aria-describedby={thread.unread_count > 0 ? `chat-unread-${thread.id}` : undefined} aria-current={thread.id === threadId ? 'page' : undefined} disabled={threadBusy}
+              onClick={() => selectThread(thread.id)} className={clsx('flex max-w-52 shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm lg:max-w-none', thread.id === threadId ? 'bg-accent/10 text-accent font-medium' : 'hover:bg-input text-text-secondary')}>
+              <span className="min-w-0 truncate">{thread.title}</span>
+              {thread.unread_count > 0 && <span id={`chat-unread-${thread.id}`} className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-semibold text-white" aria-label={`${thread.unread_count} unread ${thread.unread_count === 1 ? 'reply' : 'replies'}`}>Unread{thread.unread_count > 1 ? ` ${thread.unread_count}` : ''}</span>}
+              {['queued', 'running'].includes(thread.latest_run?.status || runStatuses[thread.id]) && <span className="shrink-0 text-xs" aria-label="Reply in progress">· Thinking</span>}
             </button>)}
           </div>
           {!threadsLoading && !threadsError && !threads.length && <p className="mt-3 text-xs text-text-muted">Start a chat for your first topic.</p>}
-          {loading && <p className="mt-3 text-xs text-text-muted">Stop the reply to switch conversations.</p>}
+          {loading && <p className="sr-only text-xs text-text-muted lg:not-sr-only lg:mt-3">Replies continue while you switch chats or leave this page.</p>}
         </aside>
         <section aria-label="Current conversation" className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {activeThread && <div className="mb-3 flex flex-wrap items-center gap-2">
+          {activeThread && <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
             {renaming ? <form className="flex min-w-0 flex-1 gap-2" onSubmit={e => { e.preventDefault(); renameChat(); }}>
               <input autoFocus aria-label="Conversation title" className="input min-w-0 flex-1" value={titleInput} maxLength={160} onChange={e => setTitleInput(e.target.value)} />
               <button className="btn-primary" disabled={threadBusy || !titleInput.trim()}>Save</button><button type="button" className="btn-ghost" onClick={() => setRenaming(false)}>Cancel</button>
-            </form> : <h2 className="min-w-0 flex-1 break-words font-medium">{activeThread.title}</h2>}
-            {!renaming && <button type="button" aria-label="Rename conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => { setTitleInput(activeThread.title); setRenaming(true); }}><Pencil className="h-4 w-4" /></button>}
+            </form> : <h2 className="min-w-0 flex-1 truncate font-medium" title={activeThread.title}>{activeThread.title}</h2>}
+            {!renaming && <button type="button" aria-label="Rename conversation" className="btn-ghost" disabled={threadBusy} onClick={() => { setTitleInput(activeThread.title); setRenaming(true); }}><Pencil className="h-4 w-4" /></button>}
             <button type="button" aria-label="Delete conversation" className="btn-ghost" disabled={loading || threadBusy} onClick={() => setDeleteTarget(activeThread)}><Trash2 className="h-4 w-4" /></button>
           </div>}
       {historyLoading && <p role="status" className="text-sm text-text-muted">Loading chat history…</p>}
       {historyError && <div role="alert" className="card text-sm mb-3">{historyError}<button className="btn-secondary ml-3" onClick={() => setHistoryReload(value => value + 1)}>Retry history</button></div>}
-      <div className="card flex min-h-0 flex-1 flex-col">
+      <div className="card flex min-h-0 flex-1 flex-col !p-3 overflow-hidden">
         <div
           ref={scrollContainerRef}
           onScroll={syncStickToBottomFromScroll}
-          className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1"
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-1"
         >
           {messages.length === 0 && (
             <p className="py-8 text-center text-sm text-text-muted">
@@ -513,6 +491,8 @@ export default function Assistant() {
           )}
           {messages.map((m, i) => {
             const streamingHere = loading && i === messages.length - 1 && m.role === 'assistant';
+            const lookup = streamingHere ? activeRun?.lookup : null;
+            const runHere = m.id === activeRun?.assistant_message_id;
             return (
               <div
                 key={i}
@@ -528,25 +508,29 @@ export default function Assistant() {
                 }`}
               >
                 <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-text-muted">{m.role}</div>
+                {streamingHere && lookup && <p role="status" className="mb-2 text-xs text-text-muted">{lookup.tool?.includes('source') ? 'Checking associated source…' : 'Looking up engagement records…'}</p>}
                 <div className="text-sm leading-relaxed [&_.markdown-body]:text-sm [&_.markdown-body]:leading-relaxed [&_.markdown-body_h1]:!text-base [&_.markdown-body_h2]:!text-sm [&_.markdown-body_h3]:!text-sm [&_.markdown-body_pre]:!text-xs">
                   {m.content ? (
-                    <MarkdownViewer content={m.content} />
+                    <MarkdownViewer content={m.content} allowImages={false} />
                   ) : streamingHere ? (
                     <ThinkingIndicator />
                   ) : null}
                 </div>
+                {runHere && activeRun?.error && <p role="alert" className="mt-2 text-sm text-danger">{activeRun.error}</p>}
+                {runHere && activeRun?.status === 'cancelled' && <p className="mt-2 text-xs text-text-muted">Reply stopped. Your question and any partial reply are saved.</p>}
+                {runHere && activeRun?.status === 'interrupted' && <p role="status" className="mt-2 text-xs text-text-muted">Reply interrupted by a server restart. Your question is saved; send a follow-up to continue.</p>}
               </div>
             );
           })}
         </div>
 
-        <div className="mt-4 shrink-0 border-t border-border pt-4">
+        <div className="mt-2 shrink-0 border-t border-border pt-2">
           <label className="label">Message</label>
           <textarea
-            className="textarea min-h-[88px]"
+            className="textarea !min-h-0 h-16 !resize-none overflow-y-auto"
             placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
             value={input}
-            onChange={(e) => { setInput(e.target.value); drafts.current[activeKey] = e.target.value; }}
+            onChange={(e) => { setInput(e.target.value); saveDraft(activeKey, e.target.value); }}
             onKeyDown={onKeyDown}
             disabled={!threadId || historyLoading || !!historyError || !!threadsError || loading || !model}
           />

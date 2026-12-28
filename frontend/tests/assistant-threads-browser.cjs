@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { chromium, request } = require('playwright');
+const installRuns = require('./assistant-run-mock.cjs');
 if (process.env.REDLEDGER_SYNTHETIC_TESTS !== '1' || !process.env.REDLEDGER_TEST_PASSWORD) throw new Error('Use the isolated synthetic test runner');
 const baseURL = process.env.REDLEDGER_TEST_URL;
 (async () => {
@@ -16,18 +17,23 @@ const baseURL = process.env.REDLEDGER_TEST_URL;
       const root=`/api/chat/engagement/${eid}/threads`;
       await post(`/chat/engagement/${eid}`,[{role:'assistant',content:'SYNTHETIC_LEGACY_HISTORY'}]);
       const context=await browser.newContext({storageState:await api.storageState(),viewport:{width,height:1000}});
-      const page=await context.newPage(); const errors=[]; const payloads=[];
+      const page=await context.newPage(); const errors=[]; const imageRequests=[];
       page.on('pageerror',e=>errors.push(e.message));
+      await page.route('https://synthetic-image.invalid/**',route=>{imageRequests.push(route.request().url());return route.abort();});
       await page.route('**/api/assistant/models',r=>r.fulfill({json:{data:[{id:'synthetic-settings-model'}]}}));
-      await page.route('**/api/assistant/chat',async route=>{
-        const body=route.request().postDataJSON(); payloads.push(body);
+      const {payloads} = await installRuns(page, api, headers, async (body, run, complete) => {
         assert.equal(body.model,'synthetic-settings-model');
-        const answer=body.messages.at(-1).content.includes('route') ? '**Routing reply**\n\n```text\nGET /synthetic\n```' : 'Evidence reply';
-        await route.fulfill({contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{delta:{content:answer}}]})+'\n\ndata: [DONE]\n\n'});
+        if (body.messages.at(-1).content === 'Simulate interrupted reply') {
+          await complete(run.thread_id, 'Synthetic partial answer', 'failed', 'Synthetic provider interrupted');
+          return;
+        }
+        const answer=body.messages.at(-1).content.includes('route') ? '**Routing reply**\n\n```text\nGET /synthetic\n```' : 'Evidence reply\n\n![Synthetic remote image](https://synthetic-image.invalid/track)';
+        await complete(run.thread_id, answer);
       });
       await page.goto(`${baseURL}/e/${eid}/assistant`);
       await page.getByText('SYNTHETIC_LEGACY_HISTORY',{exact:true}).waitFor();
       assert.equal(await page.getByRole('region',{name:'Current conversation'}).getByRole('combobox').count(),0,'The chat model belongs in Settings');
+      await page.getByText(/Engagement context connected/).waitFor();
       const chats=page.getByRole('complementary',{name:'Conversations'});
       const conversation=page.getByRole('region',{name:'Current conversation'});
       const composer=page.getByPlaceholder('Type a message… (Enter to send, Shift+Enter for newline)');
@@ -53,6 +59,13 @@ const baseURL = process.env.REDLEDGER_TEST_URL;
       await composer.fill('Explain synthetic evidence'); await composer.press('Enter');
       await conversation.getByText('Evidence reply',{exact:true}).waitFor();
       assert(!JSON.stringify(payloads.at(-1)).includes('Routing reply'),'A new topic must not send another chat history');
+      await composer.fill('Simulate interrupted reply');
+      await composer.press('Enter');
+      await conversation.getByText('Synthetic partial answer',{exact:true}).waitFor();
+      await page.getByText('Synthetic provider interrupted',{exact:false}).first().waitFor();
+      const partialHistory = await (await api.get(`${root}/${evidenceId}/messages`)).json();
+      assert(partialHistory.at(-1).content.includes('Synthetic partial answer'));
+
       await chats.getByRole('button',{name:'Routing topic',exact:true}).click();
       await conversation.getByText('Routing reply',{exact:true}).waitFor();
       assert.equal(await composer.inputValue(),'Unsent routing follow-up');
@@ -72,6 +85,7 @@ const baseURL = process.env.REDLEDGER_TEST_URL;
       const retained=await (await api.get(`${root}/${routeId}/messages`)).json(); assert.equal(retained.length,2);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual(errors,[]);
+      assert.deepEqual(imageRequests,[], 'Assistant Markdown must not automatically fetch model-supplied remote images');
       const sendBox = await conversation.getByRole('button', {name:'Send',exact:true}).boundingBox();
       assert(sendBox && sendBox.y + sendBox.height <= 1000, 'Chat composer must fit inside the viewport');
       await page.screenshot({path:`/tmp/redledger-assistant-threads-${width}.png`,fullPage:true});

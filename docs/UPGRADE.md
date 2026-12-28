@@ -114,6 +114,16 @@ Ambiguous orphan associations are preserved in private `retention_quarantine`
 records rather than guessed into a different engagement. See
 [RECOVERY.md](RECOVERY.md) for the ownership limitations of historical orphan data.
 
+Migration 10 adds persistent assistant reply jobs. Existing conversations and
+message IDs remain intact. Questions are saved before generation starts, and
+partial replies are saved during generation. Startup marks unfinished jobs
+interrupted, including jobs captured in a restored backup; it does not resend
+their contents to the AI provider automatically. The application continues to
+use one server process in its single-container deployment.
+
+Migration 11 adds per-account conversation read receipts. Existing message and
+reply-job records are unchanged; private recovery backups include these receipts.
+
 Legacy engagement ZIP import remains supported and announces omitted models;
 it is not a substitute for the complete private recovery archive. Reports and
 review history require the latter for full restoration.
