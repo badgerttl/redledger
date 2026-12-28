@@ -53,7 +53,9 @@ bootstrap password from the deployment environment and recreate the container.
 
 The dashboard summarizes status; full tables remain in dedicated views. Findings
 open beside the list on desktop and stack on narrow screens. Filters, columns and
-saved views persist per account and engagement in the current browser.
+saved views persist per account and engagement in the current browser. The
+[interface design](docs/UI-DESIGN.md) uses restrained accents, a persistent workspace
+header, and consistent controls across light and dark themes.
 
 ### Preserve evidence and freeze what you deliver
 
