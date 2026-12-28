@@ -18,10 +18,18 @@ const baseURL = process.env.REDLEDGER_TEST_URL || 'http://127.0.0.1:8765';
       const context = await browser.newContext({ storageState: await api.storageState(), viewport: { width, height: 1000 } });
       const page = await context.newPage();
       const errors = []; page.on('pageerror', error => errors.push(error.message));
+      const externalFonts = []; page.on('request', request => { if (/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//.test(request.url())) externalFonts.push(request.url()); });
       const openNav = async () => { if (width < 768) await page.getByRole('button', { name: 'Open navigation', exact: true }).click(); };
       await page.goto(`${baseURL}/e/${engagement.id}`);
       await page.getByRole('heading', { name: engagement.name, exact: true }).waitFor();
       await page.getByRole('heading', { name: 'Report readiness', exact: true }).waitFor();
+      assert(await page.evaluate(async () => {
+        for (const family of ['Plus Jakarta Sans', 'JetBrains Mono']) {
+          const faces = await document.fonts.load(`400 14px "${family}"`);
+          if (!faces.length || faces.some(face => face.status !== 'loaded')) return false;
+        }
+        return true;
+      }), 'Bundled fonts did not load');
       assert.equal(await page.locator('table').count(), 0);
       await page.screenshot({ path: `/tmp/redledger-dashboard-${width}.png`, fullPage: true });
       await openNav();
@@ -69,6 +77,7 @@ const baseURL = process.env.REDLEDGER_TEST_URL || 'http://127.0.0.1:8765';
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.screenshot({ path: `/tmp/redledger-workspace-${width}.png`, fullPage: true });
       assert.deepEqual(errors, []);
+      assert.deepEqual(externalFonts, [], "UI must not contact external font services");
       console.log(`Dashboard, navigation, saved views, keyboard, bulk actions and unsaved protection passed at ${width}px`);
       await context.close();
     }
