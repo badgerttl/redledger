@@ -13,7 +13,7 @@ function FormFields({ values, onChange, assets }) {
   return (
     <div className="grid grid-cols-2 gap-4 mb-4">
       <div><label className="label">Username</label><input className="input" value={values.username} onChange={(e) => onChange({ ...values, username: e.target.value })} /></div>
-      <div><label className="label">Secret (password/hash)</label><input className="input" value={values.secret} onChange={(e) => onChange({ ...values, secret: e.target.value })} /></div>
+      <div><label className="label">Secret (password/hash)</label><input className="input" value={values.secret ?? ''} placeholder="Leave unchanged when editing" type="password" onChange={(e) => onChange({ ...values, secret: e.target.value })} /></div>
       <div>
         <label className="label">Secret Type</label>
         <select className="input" value={values.secret_type} onChange={(e) => onChange({ ...values, secret_type: e.target.value })}>
@@ -203,17 +203,14 @@ export default function Credentials() {
     setEditingId(c.id);
     setEditForm({
       username: c.username || '',
-      secret: '',
+      secret: undefined,
       secret_type: c.secret_type || 'plaintext',
       source: c.source || '',
       access_level: c.access_level || '',
       notes: c.notes || '',
       asset_ids: c.asset_ids || [],
     });
-    try {
-      const { data } = await api.get(`/credentials/${c.id}`);
-      setEditForm((prev) => ({ ...prev, secret: data.secret || '' }));
-    } catch { /* leave blank */ }
+
   };
 
   const handleUpdate = async () => {
@@ -248,7 +245,7 @@ export default function Credentials() {
       return;
     }
     try {
-      const { data } = await api.get(`/credentials/${credId}`);
+      const { data } = await api.post(`/credentials/${credId}/reveal`);
       setRevealed((prev) => ({ ...prev, [credId]: data.secret || '' }));
     } catch (err) { toast.error(err.message); }
   };
@@ -292,7 +289,7 @@ export default function Credentials() {
 
       <div className="flex items-start gap-2.5 px-4 py-3 mb-4 rounded-md border border-border bg-card text-xs text-text-secondary">
         <ShieldAlert className="w-4 h-4 text-text-muted shrink-0 mt-0.5" />
-        <span>Credentials are stored unencrypted in the local database. For extra-sensitive secrets, use a dedicated password vault and reference it here instead.</span>
+        <span>Secrets are encrypted in the database and revealed only on request. Protect the encryption key separately, or store a vault reference instead of a secret.</span>
       </div>
 
       {/* Review section */}

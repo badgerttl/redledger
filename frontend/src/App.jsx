@@ -1,3 +1,4 @@
+import AuthGate from './components/AuthGate';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { EngagementProvider, useEngagement } from './context/EngagementContext';
 import { SettingsProvider } from './context/SettingsContext';
@@ -30,6 +31,7 @@ function LegacyAssistantRedirect() {
 
 export default function App() {
   return (
+    <AuthGate>
     <SettingsProvider>
     <CodeReviewScanProvider>
     <EngagementProvider>
@@ -66,5 +68,6 @@ export default function App() {
     </EngagementProvider>
     </CodeReviewScanProvider>
     </SettingsProvider>
+    </AuthGate>
   );
 }

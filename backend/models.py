@@ -385,3 +385,45 @@ class ReportRevision(Base):
     markdown = Column(Text, nullable=False)
     html = Column(Text, nullable=False)
     pdf = Column(LargeBinary, nullable=False)
+
+
+class AuthUser(Base):
+    __tablename__ = "auth_users"
+    id = Column(Integer, primary_key=True)
+    username = Column(String(120), unique=True, nullable=False)
+    password_hash = Column(Text, nullable=True)
+    is_admin = Column(Boolean, default=False, nullable=False)
+    active = Column(Boolean, default=True, nullable=False)
+    oidc_identity = Column(Text, unique=True, nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    csrf_token = Column(String(100), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class EngagementMember(Base):
+    __tablename__ = "engagement_members"
+    engagement_id = Column(Integer, ForeignKey("engagements.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    role = Column(String(20), default="viewer", nullable=False)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id = Column(Integer, primary_key=True)
+    actor_id = Column(Integer, nullable=True)
+    action = Column(String(160), nullable=False)
+    outcome = Column(String(20), nullable=False)
+    created_at = Column(DateTime, default=_utcnow)
+
+
+class LoginThrottle(Base):
+    __tablename__ = "login_throttle"
+    key = Column(String(64), primary_key=True)
+    attempts = Column(Integer, default=0, nullable=False)
+    window_start = Column(DateTime, default=_utcnow, nullable=False)

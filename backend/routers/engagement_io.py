@@ -31,6 +31,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
 from backend.database import get_db
+from backend.security import protect, reveal
 from backend.data_paths import UPLOAD_DIR, REPORT_DIR
 from backend.models import (
     Engagement, Scope, ScopeEntry,
@@ -60,6 +61,33 @@ def _archive_path(root: Path, value: str) -> Path:
 
 
 def _validate_archive_files(manifest: dict, root: Path) -> None:
+    assets = manifest.get("assets", [])
+    tools = manifest.get("tool_outputs", [])
+    findings = manifest.get("findings", [])
+    ids = {}
+    for name, records in (("assets", assets), ("tool_outputs", tools), ("findings", findings)):
+        values = [record["id"] for record in records]
+        if len(values) != len(set(values)):
+            raise HTTPException(400, "Duplicate record identifiers")
+        ids[name] = set(values)
+    parents = {a["id"]: a.get("parent_old_id") for a in assets}
+    for asset in assets:
+        seen = set()
+        parent = asset["id"]
+        while parent is not None:
+            if parent in seen or parent not in parents:
+                raise HTTPException(400, "Invalid asset hierarchy")
+            seen.add(parent)
+            parent = parents[parent]
+    for tool in tools:
+        if tool.get("asset_old_id") is not None and tool["asset_old_id"] not in ids["assets"]:
+            raise HTTPException(400, "Missing linked asset")
+    for finding in findings:
+        if not set(finding.get("affected_asset_old_ids", [])) <= ids["assets"] or not set(finding.get("linked_tool_output_old_ids", [])) <= ids["tool_outputs"]:
+            raise HTTPException(400, "Missing finding relationship")
+    for credential in manifest.get("credentials", []):
+        if not set(credential.get("linked_asset_old_ids", [])) <= ids["assets"]:
+            raise HTTPException(400, "Missing credential relationship")
     for section in ("assets", "findings"):
         for record in manifest.get(section, []):
             for screenshot in record.get("screenshots", []):
@@ -178,6 +206,8 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
 
     manifest = {
         "version": EXPORT_FORMAT_VERSION,
+        "purpose": "private-transfer",
+        "omitted_record_types": ["engagement_notes", "finding_notes", "chat_messages", "scan_jobs", "scan_job_files", "code_review_results", "semgrep_results", "report_revisions"],
         "engagement": {
             "name": eng.name,
             "description": eng.description,
@@ -243,7 +273,7 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
             {
                 "id": c.id,
                 "username": c.username,
-                "secret": c.secret,
+                "secret": reveal(c.secret),
                 "secret_type": c.secret_type,
                 "source": c.source,
                 "access_level": c.access_level,
@@ -313,7 +343,7 @@ def export_engagement(engagement_id: int, db: Session = Depends(get_db)):
     buf.seek(0)
 
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in eng.name)[:50]
-    filename = f"redledger_{safe_name}_{engagement_id}.zip"
+    filename = f"redledger_private_{safe_name}_{engagement_id}.zip"
 
     return StreamingResponse(
         buf,
@@ -539,7 +569,7 @@ def _do_import(db: Session, manifest: dict, tmpdir: Path) -> dict:
         cred = Credential(
             engagement_id=eng.id,
             username=c_data.get("username", ""),
-            secret=c_data.get("secret", ""),
+            secret=protect(c_data.get("secret", "")),
             secret_type=c_data.get("secret_type", "plaintext"),
             source=c_data.get("source", ""),
             access_level=c_data.get("access_level", ""),
@@ -598,6 +628,7 @@ def _do_import(db: Session, manifest: dict, tmpdir: Path) -> dict:
         "name": eng.name,
         "status": eng.status,
         "message": f"Engagement '{eng.name}' imported successfully.",
+        "warnings": ["Legacy transfers omit engagement/finding notes, chat, scan records and report revisions. Use private recovery archives for complete restoration."],
     }
 
 
@@ -637,3 +668,19 @@ def _import_screenshot(
     )
     db.add(sc)
     db.flush()
+
+
+@router.get("/engagements/{engagement_id}/share-summary")
+def sanitized_summary(engagement_id: int, db: Session = Depends(get_db)):
+    """Allowlisted aggregate sharing: no free text, identifiers, evidence or secrets."""
+    from fastapi.responses import JSONResponse
+    if not db.get(Engagement, engagement_id):
+        raise HTTPException(404, "Engagement not found")
+    severities = {name: 0 for name in ("Critical", "High", "Medium", "Low", "Info", "Other")}
+    statuses = {name: 0 for name in ("draft", "confirmed", "reported", "remediated", "other")}
+    for finding in db.query(Finding).filter_by(engagement_id=engagement_id):
+        severities[finding.severity if finding.severity in severities else "Other"] += 1
+        statuses[finding.status if finding.status in statuses else "other"] += 1
+    return JSONResponse({"version": 1, "purpose": "sanitized-summary", "severity_counts": severities,
+                         "status_counts": statuses, "total_findings": sum(severities.values())},
+                        headers={"Content-Disposition": 'attachment; filename="redledger-sanitized-summary.json"'})

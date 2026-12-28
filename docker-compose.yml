@@ -8,12 +8,21 @@ services:
   redledger:
     build: .
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${REDLEDGER_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     volumes:
       - ./data:/app/data:Z
     environment:
       - DATA_DIR=/app/data
       - SCAN_DIR=/app/data/scan
+      - REDLEDGER_ADMIN_PASSWORD=${REDLEDGER_ADMIN_PASSWORD:-}
+      - REDLEDGER_ADMIN_USERNAME=${REDLEDGER_ADMIN_USERNAME:-admin}
+      - REDLEDGER_PUBLIC_URL=${REDLEDGER_PUBLIC_URL:-http://localhost:8000}
+      - REDLEDGER_OIDC_ISSUER=${REDLEDGER_OIDC_ISSUER:-}
+      - REDLEDGER_OIDC_CLIENT_ID=${REDLEDGER_OIDC_CLIENT_ID:-}
+      - REDLEDGER_OIDC_CLIENT_SECRET=${REDLEDGER_OIDC_CLIENT_SECRET:-}
+      - REDLEDGER_ENCRYPTION_KEY=${REDLEDGER_ENCRYPTION_KEY:-}
+      - REDLEDGER_SESSION_KEY=${REDLEDGER_SESSION_KEY:-}
+      - REDLEDGER_AI_ENABLED=${REDLEDGER_AI_ENABLED:-false}
       # Use this if you are running Ollama on the same machine as Docker
       #- LLM_PROXY_URL=http://host.docker.internal:11434
       # Use this if you are running LM Studio on the same machine as Docker

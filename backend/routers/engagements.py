@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.data_paths import REPORT_DIR, UPLOAD_DIR
-from backend.models import Engagement, Scope, Asset, Finding, Screenshot
+from backend.models import Engagement, Scope, Asset, Finding, Screenshot, EngagementMember, ReportRevision, ChatMessage
 from backend.utils import seed_checklists
 
 router = APIRouter(tags=["engagements"])
@@ -56,7 +56,10 @@ def _serialize(e: Engagement) -> dict:
 
 @router.get("/engagements")
 def list_engagements(db: Session = Depends(get_db)):
-    return [_serialize(e) for e in db.query(Engagement).order_by(Engagement.updated_at.desc()).all()]
+    query = db.query(Engagement)
+    if not db.info.get("is_admin"):
+        query = query.join(EngagementMember).filter(EngagementMember.user_id == db.info.get("user_id"))
+    return [_serialize(e) for e in query.order_by(Engagement.updated_at.desc()).all()]
 
 
 @router.post("/engagements", status_code=201)
@@ -68,6 +71,8 @@ def create_engagement(body: EngagementCreate, db: Session = Depends(get_db)):
     db.add(eng)
     db.flush()
     db.add(Scope(engagement_id=eng.id, in_scope=in_scope, out_scope=out_scope))
+    if db.info.get("user_id"):
+        db.add(EngagementMember(engagement_id=eng.id, user_id=db.info["user_id"], role="editor"))
     db.commit()
     db.refresh(eng)
     seed_checklists(db, eng.id)
@@ -131,5 +136,12 @@ def delete_engagement(engagement_id: int, db: Session = Depends(get_db)):
     if not eng:
         raise HTTPException(404, "Engagement not found")
     _purge_engagement_disk_files(engagement_id, db)
+    asset_ids = [asset.id for asset in eng.assets]
+    db.query(ChatMessage).filter(or_(
+        (ChatMessage.context_type == "engagement") & (ChatMessage.context_id == engagement_id),
+        (ChatMessage.context_type == "asset") & ChatMessage.context_id.in_(asset_ids),
+    )).delete(synchronize_session=False)
+    db.query(ReportRevision).filter_by(engagement_id=engagement_id).delete()
+    db.query(EngagementMember).filter_by(engagement_id=engagement_id).delete()
     db.delete(eng)
     db.commit()

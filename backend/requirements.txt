@@ -10,3 +10,7 @@ weasyprint
 python-libnmap
 aiofiles
 bleach==6.4.0
+pwdlib[argon2]==0.4.2
+authlib==1.10.0
+itsdangerous==2.2.0
+cryptography==51.0.1

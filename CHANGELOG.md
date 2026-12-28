@@ -16,3 +16,12 @@
   evidence and database changes if report restoration fails.
 - Require explicit AI opt-in, restrict default CORS and constrain SPA file serving.
 - Label legacy transfers as private and incomplete; document recovery procedures.
+
+- Add local Argon2 accounts and OIDC/PKCE sign-in, opaque revocable sessions,
+  CSRF protection and administrator-managed viewer/editor engagement access.
+- Encrypt credentials, mask ordinary responses, audit explicit reveal, and prevent
+  passwords/provider error bodies/query credentials from appearing in responses/logs.
+- Add versioned migration tracking and deployment/recovery-key documentation.
+- Add allowlisted aggregate-only sanitized sharing separate from private transfers.
+- Patch frontend dependencies; dependency audit reports zero advisories.
+- Restore loopback Compose binding by default with an explicit environment override.

@@ -1,7 +1,7 @@
 import io
 import json
 import zipfile
-from fastapi.testclient import TestClient
+from backend.tests.client import TestClient
 from backend.main import app
 
 
@@ -56,3 +56,11 @@ def test_import_file_failure_rolls_back_database_and_files(monkeypatch):
         assert response.status_code == 400
         assert client.get("/api/engagements").json() == before
         assert set(UPLOAD_DIR.iterdir()) == files_before
+
+
+def test_legacy_import_rejects_missing_relationships():
+    with TestClient(app) as client:
+        manifest = {'version': '1', 'engagement': {'name': 'Synthetic bad graph'},
+                    'findings': [{'id': 1, 'affected_asset_old_ids': [999]}]}
+        response = client.post('/api/engagements/import', files={'file': ('synthetic.zip', archive(manifest))})
+        assert response.status_code == 400

@@ -2,9 +2,19 @@ import os
 from pathlib import Path
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+from backend.authorization import authorize
+from backend.security import session_signing_key
+from backend.migrations import migrate
+from backend.logging_security import configure_private_logging
+
+configure_private_logging()
+from backend.routers import auth
 
 from backend.database import engine, Base, ensure_sqlite_schema
 
@@ -24,7 +34,8 @@ REPORT_DIR = DATA_DIR / "reports"
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    ensure_sqlite_schema()
+    migrate(engine)
+    auth.bootstrap()
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     from backend.routers.code_scanner import cleanup_orphaned_jobs
@@ -32,7 +43,35 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="RedLedger", lifespan=lifespan)
+app = FastAPI(title="RedLedger", lifespan=lifespan, dependencies=[Depends(authorize)])
+app.add_middleware(SessionMiddleware, secret_key=session_signing_key(),
+                   session_cookie="rl_oidc", same_site="lax", https_only=auth.secure_cookie(), max_age=600)
+app.include_router(auth.router, prefix="/api")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, error):
+    # Validation responses must not echo submitted passwords, secrets or prompts.
+    return JSONResponse(status_code=422, content={"detail": [
+        {"loc": list(item["loc"]), "msg": item["msg"], "type": item["type"]}
+        for item in error.errors()
+    ]})
+
+
+@app.middleware("http")
+async def private_api_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
 
 app.add_middleware(
     CORSMiddleware,

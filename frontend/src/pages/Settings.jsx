@@ -1,3 +1,4 @@
+import AccountAccess from '../components/AccountAccess';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -79,7 +80,7 @@ export default function Settings() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `redledger_${safeName}_${exportEngagementId}.zip`;
+      a.download = `redledger_private_${safeName}_${exportEngagementId}.zip`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success('Export downloaded');
@@ -104,6 +105,7 @@ export default function Settings() {
       fd.append('file', file);
       const { data } = await api.post('/engagements/import', fd);
       toast.success(data.message || 'Engagement imported');
+      if (data.warnings?.length) toast(data.warnings.join(' '), { duration: 10000 });
       await refresh();
       setExportEngagementId(String(data.id));
       navigate(`/e/${data.id}`);
@@ -523,6 +525,8 @@ Be specific and technical. Include actual exploit payloads where possible. Do no
           <p>AI connections are disabled by default. Enabling REDLEDGER_AI_ENABLED on the server permits selected conversations, attached context and submitted source files to be sent to the provider configured by LLM_PROXY_URL. Review content before sending; provider retention rules apply. Disable the server setting to stop new AI requests.</p>
         </section>
 
+        <AccountAccess />
+
         {/* Export / import — bottom of page */}
         <section>
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-text-muted">Private engagement transfer</h2>
@@ -562,6 +566,8 @@ Be specific and technical. Include actual exploit payloads where possible. Do no
                   }
                   {exporting ? 'Exporting…' : 'Private export'}
                 </button>
+                <a className={`btn-secondary ${!exportEngagementId ? 'pointer-events-none opacity-50' : ''}`} href={`/api/engagements/${exportEngagementId}/share-summary`} download>Sanitized summary</a>
+                <p className="text-xs text-text-muted w-full">The sanitized summary includes only finding severity/status counts. It excludes names, descriptions, notes, credentials, chat, files and report content.</p>
               </div>
             </div>
 

@@ -1,5 +1,5 @@
 import os
-from fastapi.testclient import TestClient
+from backend.tests.client import TestClient
 from backend.main import app
 from backend.database import SessionLocal
 from backend.models import Engagement, Finding
@@ -37,8 +37,8 @@ def test_private_recovery_cli_roundtrip_and_integrity(tmp_path):
         for (table,) in tables:
             assert restored.execute(f'SELECT * FROM "{table}"').fetchall() == original.execute(f'SELECT * FROM "{table}"').fetchall(), table
     smoke = subprocess.run([sys.executable, "-c",
-        "from fastapi.testclient import TestClient; from backend.main import app; "
-        "client = TestClient(app); "
+        "from backend.tests.client import TestClient; from backend.main import app; "
+        "client = TestClient(app).__enter__(); "
         "response = client.get('/api/engagements/" + str(eid) + "/report/download?format=pdf'); "
         "assert response.status_code == 200; assert response.content.startswith(b'%PDF')"],
         env={**os.environ, "DATA_DIR": str(destination)}, capture_output=True, text=True)

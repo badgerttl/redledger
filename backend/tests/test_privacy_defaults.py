@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from backend.tests.client import TestClient
 from backend.main import app
 
 
@@ -38,3 +38,13 @@ def test_spa_cannot_serve_files_outside_frontend(monkeypatch, tmp_path):
         response = client.get("/..%2Fprivate.txt")
         assert response.status_code == 404
         assert "SYNTHETIC_PRIVATE_CONTENT" not in response.text
+
+
+def test_access_log_query_redaction():
+    import logging
+    from backend.logging_security import RedactQueryStrings
+    record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %s',
+        ('synthetic-client', 'GET', '/api/auth/oidc/callback?code=SYNTHETIC_SECRET', '1.1', 303), None)
+    RedactQueryStrings().filter(record)
+    assert 'SYNTHETIC_SECRET' not in record.getMessage()
+    assert '/api/auth/oidc/callback' in record.getMessage()

@@ -3,7 +3,7 @@
 Work branch: `improve/redledger-phased-hardening`. Existing user changes to Dockerfile,
 Compose and WSTG download script are preserved. Use synthetic fixtures only.
 
-## Phase 1 — correctness and data protection (in progress)
+## Phase 1 — correctness and data protection (completed; deployment setup required)
 
 - [x] Reproduce excluded finding leakage through the FastAPI application.
 - [x] Freeze selected findings, exclusions, evidence and revision metadata; serve
@@ -15,13 +15,14 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
 - [x] Inventory all persisted tables/files; private SQLite recovery round trip.
 - [x] Versioned private recovery manifests, integrity checks, new-directory restores,
   missing-file rejection and legacy ZIP path/size validation with rollback.
-- [ ] Separate private recovery backups from explicitly sanitized sharing.
-- [ ] Authentication, engagement authorization, secret protection, restricted CORS,
+- [x] Separate complete private recovery from allowlisted aggregate-only sanitized sharing.
+- [x] Local/OIDC authentication, engagement authorization, secret protection, restricted CORS,
   audit events, explicit opt-in AI data sharing; preserve loopback default.
-- [ ] Phase acceptance: API, UI, restore and authorization tests pass; limitations
+- [x] Phase acceptance: 21 backend tests, desktop/narrow browser workflows, production
+  build and zero npm advisories; limitations
   documented before beginning Phase 2.
 
-## Phase 2 — UI and UX (pending Phase 1)
+## Phase 2 — UI and UX (in progress)
 
 - [ ] Status dashboard: scope/timeline/severity/readiness/remediation/activity.
 - [ ] Engagement, Work, Delivery and Reference/Settings navigation; direct Scope;
@@ -56,14 +57,15 @@ Compose and WSTG download script are preserved. Use synthetic fixtures only.
   CORS defaults and SPA directory boundaries.
 - Frontend: production Vite build; Chromium functional checks at 1440px/390px.
   Browser script requires an explicitly isolated synthetic application.
-- Dependencies: npm installation reported 46 advisories (1 critical, 37 high,
-  7 moderate, 1 low). Triage and upgrades remain required before acceptance.
-- Existing full-width sidebar obstructs narrow layouts; Phase 2 is still gated.
-- Identity model clarification requested: local accounts, OIDC, or both. Account
-  provisioning and ownership migration must be settled before authorization work.
-- Private legacy transfer remains incomplete; Settings now states omissions and
-  points to complete private recovery. Sanitized sharing is still pending.
-- Recovery archives contain secrets and must remain private; encryption/secret
-  migration and comprehensive audit events remain pending.
-- User's pre-existing Compose network binding override is unchanged. Default
-  deployment security and the deployment documentation still need reconciliation.
+- Dependencies: patched Vite/editor/router and transitive inputs; npm audit reports
+  zero advisories. Build/runtime/browser checks pass.
+- Existing full-width sidebar obstructs narrow layouts; this is the first Phase 2 fix.
+- Identity model selected by the user: both local accounts and OIDC/SSO. Implemented
+  with administrator provisioning, viewer/editor memberships and no email linking.
+- Private legacy transfer remains incomplete and announces omissions. Complete
+  recovery is offline; sanitized sharing deliberately contains aggregate counts only.
+- Recovery archives contain keys/secrets and must remain private. External key
+  management is supported; a local key beside the DB does not protect volume theft.
+- Compose now defaults to loopback with an explicit REDLEDGER_BIND_ADDRESS override.
+  Existing registry and documentation-download edits remain preserved.
+- OIDC is verified against a synthetic signed-token provider, not a real deployment.

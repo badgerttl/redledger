@@ -1,5 +1,6 @@
 import os
 
+from fastapi import Request
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 
@@ -8,7 +9,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 DATABASE_URL = f"sqlite:///{os.path.join(DATA_DIR, 'offsec.db')}"
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+engine = create_engine(DATABASE_URL, hide_parameters=True, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -68,8 +69,10 @@ def ensure_sqlite_schema() -> None:
                     conn.execute(text(f"ALTER TABLE semgrep_results ADD COLUMN {col} {defn}"))
 
 
-def get_db():
+def get_db(request: Request):
     db = SessionLocal()
+    db.info["user_id"] = getattr(request.state, "user_id", None)
+    db.info["is_admin"] = getattr(request.state, "is_admin", False)
     try:
         yield db
     finally:
