@@ -1,6 +1,7 @@
 import base64
 import json
 import hashlib
+import secrets
 from datetime import datetime, timezone
 from uuid import uuid4
 from urllib.parse import urlsplit
@@ -8,19 +9,19 @@ from urllib.parse import urlsplit
 import bleach
 import mimetypes
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Literal
 
 import markdown as mdlib
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session, selectinload
 
 from backend.database import get_db
 from backend.data_paths import REPORT_DIR, UPLOAD_DIR
-from backend.models import Engagement, Scope, ScopeEntry, Finding, ChecklistItem, Asset, ReportRevision, EngagementMember
+from backend.models import Engagement, Scope, ScopeEntry, Finding, ChecklistItem, Asset, ReportRevision, EngagementMember, ReportReview, AuthUser, Screenshot, EngagementNote
 
 router = APIRouter(tags=["reports"])
 
@@ -68,16 +69,18 @@ def _embed_screenshots(screenshots) -> list:
         is_image = ext in _IMAGE_EXTS
         is_pdf = ext == ".pdf"
         data_uri = None
-        try:
-            raw = path.read_bytes()
-        except OSError:
-            raw = None
+        from backend.routers.screenshots import verified_bytes
+        raw = verified_bytes(s)
+        if raw is not None and getattr(s, "sha256", None) and hashlib.sha256(raw).hexdigest() != s.sha256:
+            raise HTTPException(409, "Evidence integrity check failed")
         missing = raw is None
         if is_image and raw is not None:
             mime = mimetypes.guess_type(s.filename)[0] or f"image/{ext.lstrip('.')}"
             data_uri = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
         result.append(
             {
+                "id": s.id,
+                "original_id": getattr(s, "original_id", None),
                 "filename": s.filename,
                 "caption": s.caption or "",
                 "data_uri": data_uri,
@@ -85,7 +88,7 @@ def _embed_screenshots(screenshots) -> list:
                 "missing": missing,
                 "sha256": hashlib.sha256(raw).hexdigest() if raw is not None else None,
                 "original_base64": base64.b64encode(raw).decode() if raw is not None else None,
-                "captured_at": str(s.created_at),
+                "captured_at": str(getattr(s, "captured_at", None) or s.created_at),
             }
         )
     return result
@@ -106,8 +109,33 @@ def _html_env() -> Environment:
     return env
 
 
+class ReportBranding(BaseModel):
+    organization: str = Field(default="RedLedger", max_length=160)
+    title: str = Field(default="Penetration Test Report", max_length=160)
+    footer: str = Field(default="Confidential", max_length=300)
+    accent: str = Field(default="#6366f1", pattern=r"^#[0-9a-fA-F]{6}$")
+
+
 class ReportGenerate(BaseModel):
     excluded_finding_ids: Optional[list[int]] = None
+    template: Literal["technical", "executive"] = "technical"
+    audience: Literal["client", "internal"] = "client"
+    include_evidence: bool = True
+    selected_evidence_ids: Optional[list[int]] = None
+    include_internal_notes: bool = False
+    branding: ReportBranding = Field(default_factory=ReportBranding)
+
+    @model_validator(mode="after")
+    def validate_audience(self):
+        if self.audience == "client" and self.include_internal_notes:
+            raise ValueError("Internal notes can only be included in internal reports")
+        return self
+
+
+class ReviewCreate(BaseModel):
+    decision: Literal["approved", "changes_requested"]
+    comment: str = Field(default="", max_length=4000)
+
 
 
 def _get_report_data(engagement_id: int, db: Session, excluded_ids: list[int] | None = None) -> dict:
@@ -192,7 +220,8 @@ def _revision(engagement_id: int, revision_id: str | None, db: Session):
     return revision
 
 
-def _snapshot(engagement_id, excluded, db):
+def _snapshot(engagement_id, excluded, db, options=None):
+    options = options or ReportGenerate()
     # Python's SQLite legacy transaction mode does not BEGIN for SELECTs.
     # Explicitly begin so the related queries observe one database revision.
     connection = db.connection()
@@ -209,11 +238,38 @@ def _snapshot(engagement_id, excluded, db):
     data["engagement"] = columns(data["engagement"])
     data["scope"] = columns(data["scope"])
     data["scope_entries"] = [columns(e) for e in data["scope_entries"]]
+    from backend.routers.screenshots import finding_evidence as evidence_for_finding
+    finding_evidence = {finding.id: evidence_for_finding(db, finding.id) for finding in data["findings"]}
+    available = {e.id: e for rows in finding_evidence.values() for e in rows}
+    derivatives = db.query(Screenshot).filter(Screenshot.original_id.in_({e.original_id or e.id for e in available.values()}), Screenshot.archived == False, Screenshot.engagement_id == engagement_id).all() if available else []
+    for evidence in derivatives:
+        available[evidence.id] = evidence
+    selected = set(options.selected_evidence_ids) if options.selected_evidence_ids is not None else None
+    if selected is not None and not selected <= available.keys():
+        raise HTTPException(422, "Selected evidence must be active and linked to an included finding")
     findings = []
     for finding in data["findings"]:
         item = columns(finding)
         item["affected_assets"] = [columns(a) for a in finding.affected_assets]
-        item["screenshots"] = _embed_screenshots(finding.screenshots)
+        evidence = finding_evidence[finding.id]
+        evidence = {e.id: e for e in evidence + [e for e in derivatives if e.original_id in {v.original_id or v.id for v in evidence}]}
+        if selected is not None:
+            evidence = {key: value for key, value in evidence.items() if key in selected}
+        elif options.audience == "client":
+            # One reviewed derivative per lineage: older partial redactions must
+            # never accompany a newer, more fully redacted copy by default.
+            latest = {}
+            for candidate in sorted(evidence.values(), key=lambda e: e.id):
+                latest[candidate.original_id or candidate.id] = candidate
+            evidence = {e.id: e for e in latest.values()}
+        item["screenshots"] = _embed_screenshots(evidence.values()) if options.include_evidence else []
+        item["internal_notes"] = [{"body": note.body, "created_at": note.created_at} for note in finding.notes] if options.include_internal_notes else []
+        # Executive reports intentionally omit technical descriptions and references.
+        if options.template == "executive":
+            item["description"] = ""
+            item["references"] = ""
+            item["cvss_vector"] = ""
+
         if any(evidence["missing"] for evidence in item["screenshots"]):
             raise HTTPException(409, "Evidence is missing; restore it before generating a report")
         findings.append(item)
@@ -222,7 +278,11 @@ def _snapshot(engagement_id, excluded, db):
     data["generated_at"] = datetime.now(timezone.utc).isoformat()
     data["excluded_finding_ids"] = sorted(set(excluded))
     data["selected_finding_ids"] = [f["id"] for f in findings]
-    data["schema_version"] = 1
+    data["schema_version"] = 2
+    data["options"] = options.model_dump()
+    data["creator_id"] = db.info.get("user_id")
+    data["internal_notes"] = [{"body": n.body, "created_at": n.created_at} for n in db.query(EngagementNote).filter_by(engagement_id=engagement_id).all()] if options.include_internal_notes else []
+    data["selected_evidence_ids"] = sorted({e["id"] for f in findings for e in f["screenshots"]})
     return data
 
 
@@ -232,7 +292,7 @@ def generate_report(engagement_id: int, body: ReportGenerate = ReportGenerate(),
         member = db.get(EngagementMember, (engagement_id, db.info.get("user_id")))
         if not member or member.role != "editor":
             raise HTTPException(403, "An editor must generate the report before it can be previewed")
-    data = _snapshot(engagement_id, body.excluded_finding_ids or [], db)
+    data = _snapshot(engagement_id, body.excluded_finding_ids or [], db, body)
     db.rollback()  # Release the read snapshot before rendering; data is detached.
     html = _html_env().get_template("report_template.html").render(**data)
     env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
@@ -248,13 +308,86 @@ def generate_report(engagement_id: int, body: ReportGenerate = ReportGenerate(),
             "revision_id": revision.id, "generated_at": data["generated_at"]}
 
 
+def _review_dict(review):
+    return {"id": review.id, "reviewer_id": review.reviewer_id, "reviewer_name": review.reviewer_name,
+            "decision": review.decision, "comment": review.comment, "created_at": review.created_at.isoformat()}
+
+
+@router.get("/engagements/{engagement_id}/report/revisions")
+def list_revisions(engagement_id: int, db: Session = Depends(get_db)):
+    rows = db.query(ReportRevision).filter_by(engagement_id=engagement_id).order_by(ReportRevision.created_at.desc(), ReportRevision.id.desc()).all()
+    reviews = db.query(ReportReview).filter(ReportReview.revision_id.in_([r.id for r in rows])).order_by(ReportReview.id).all() if rows else []
+    result = []
+    for revision in rows:
+        snapshot = json.loads(revision.snapshot_json)
+        result.append({"revision_id": revision.id, "generated_at": snapshot.get("generated_at"),
+                       "creator_id": snapshot.get("creator_id"), "options": snapshot.get("options", ReportGenerate().model_dump()),
+                       "selected_finding_ids": snapshot.get("selected_finding_ids", []),
+                       "excluded_finding_ids": snapshot.get("excluded_finding_ids", []),
+                       "selected_evidence_ids": snapshot.get("selected_evidence_ids", []),
+                       "reviews": [_review_dict(r) for r in reviews if r.revision_id == revision.id]})
+    return result
+
+
+@router.post("/engagements/{engagement_id}/report/revisions/{revision_id}/reviews", status_code=201)
+def review_revision(engagement_id: int, revision_id: str, body: ReviewCreate, db: Session = Depends(get_db)):
+    revision = _revision(engagement_id, revision_id, db)
+    snapshot = json.loads(revision.snapshot_json)
+    creator = snapshot.get("creator_id")
+    if creator is None:
+        raise HTTPException(409, "Legacy revision has no recorded author; generate a new revision for review")
+    if creator == db.info.get("user_id"):
+        raise HTTPException(409, "A different editor must review this revision")
+    actor = db.get(AuthUser, db.info.get("user_id"))
+    review = ReportReview(revision_id=revision.id, reviewer_id=actor.id, reviewer_name=actor.username,
+                          decision=body.decision, comment=body.comment)
+    db.add(review)
+    db.commit()
+    return _review_dict(review)
+
+
+@router.post("/engagements/{engagement_id}/report/readiness")
+def report_readiness(engagement_id: int, body: ReportGenerate, db: Session = Depends(get_db)):
+    data = _get_report_data(engagement_id, db, body.excluded_finding_ids)
+    all_ids = {fid for (fid,) in db.query(Finding.id).filter_by(engagement_id=engagement_id)}
+    if not set(body.excluded_finding_ids or []) <= all_ids:
+        raise HTTPException(422, "Excluded finding does not belong to this engagement")
+    checks = []
+    def check(key, label, passed, blocking=False):
+        checks.append({"key": key, "label": label, "passed": bool(passed), "blocking": blocking})
+    check("scope", "Scope is defined", data["scope"] and data["scope"].in_scope or data["scope_entries"])
+    check("client", "Client is recorded", data["engagement"].client_name)
+    check("findings", "Selected findings have description, impact and remediation", all(f.description and f.impact and f.remediation for f in data["findings"]))
+    check("status", "Selected findings are no longer drafts", all(f.status != "draft" for f in data["findings"]))
+    try:
+        _snapshot(engagement_id, body.excluded_finding_ids or [], db, body)
+        check("evidence", "Selected evidence is available and passes integrity checks", True, True)
+    except HTTPException as error:
+        if error.status_code != 409:
+            raise
+        check("evidence", error.detail, False, True)
+    return {"ready": all(c["passed"] for c in checks), "can_generate": all(c["passed"] for c in checks if c["blocking"]),
+            "selected_findings": len(data["findings"]), "checks": checks,
+            "notice": "Review all selected text and evidence for sensitive content before delivery. Empty reports are supported."}
+
+
 @router.get("/engagements/{engagement_id}/report/preview")
 def preview_report(
     engagement_id: int,
+    request: Request,
     excluded_ids: str = Query(""),
     revision_id: str | None = None,
     db: Session = Depends(get_db),
 ):
+    def authorize_generation():
+        # Legacy GET previews may create a revision, so they need the same
+        # CSRF boundary as POST even though stored previews remain pure reads.
+        from backend.routers.auth import current_session, check_origin
+        check_origin(request)
+        _, session = current_session(request, db)
+        if not secrets.compare_digest(request.headers.get("x-csrf-token", ""), session.csrf_token):
+            raise HTTPException(403, "Generating a preview requires a valid CSRF token")
+
     if revision_id:
         html = _revision(engagement_id, revision_id, db).html
     elif excluded_ids:
@@ -263,6 +396,7 @@ def preview_report(
             excluded = [int(x) for x in excluded_ids.split(",") if x.strip()]
         except ValueError:
             raise HTTPException(422, "excluded_ids must be comma-separated integers")
+        authorize_generation()
         created = generate_report(engagement_id, ReportGenerate(excluded_finding_ids=excluded), db)
         html = _revision(engagement_id, created["revision_id"], db).html
     else:
@@ -271,6 +405,7 @@ def preview_report(
         except HTTPException as error:
             if error.status_code != 404:
                 raise
+            authorize_generation()
             created = generate_report(engagement_id, ReportGenerate(), db)
             html = _revision(engagement_id, created["revision_id"], db).html
     return Response(content=html, media_type="text/html", headers={
