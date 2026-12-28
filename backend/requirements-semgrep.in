@@ -1,0 +1,2 @@
+# Separate CLI environment: do not merge with application requirements.
+semgrep==1.190.0
