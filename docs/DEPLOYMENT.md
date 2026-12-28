@@ -68,6 +68,7 @@ recovery archives into issue reports.
 | `REDLEDGER_SESSION_KEY` | Externally managed session-signing material |
 | `REDLEDGER_CORS_ORIGINS` | Explicit comma-separated trusted origins; no wildcard |
 | `REDLEDGER_AI_ENABLED` | Explicit AI data-sharing opt-in; default `false` |
+| `REDLEDGER_SEMGREP_BINARY` | Local Semgrep executable; container default `/opt/semgrep/bin/semgrep`. See [Semgrep setup](SEMGREP.md). |
 | `LLM_PROXY_URL` | Configured OpenAI-compatible provider base URL; inactive without AI opt-in |
 | `LM_API_TOKEN`, `LMSTUDIO_API_TOKEN` | Optional provider credentials; inject server-side through a Compose override or secret manager |
 | `API_PROXY` | Vite development API target; default `http://127.0.0.1:8000` |

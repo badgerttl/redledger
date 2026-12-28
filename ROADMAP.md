@@ -138,3 +138,18 @@ are unchanged. These checks are not a comprehensive accessibility certification.
 - [x] Confirm the original upload reproduction succeeds on the test instance.
 - [x] All 43 backend tests and nine browser suites pass, including real folder-picker
   uploads at 1440px and 390px.
+
+## Built-in Semgrep scanning
+
+- [x] Reuse repository uploads and the Semgrep results view; preserve JSON import.
+- [x] Provide local scan jobs, polling, cancellation and durable restart states.
+- [x] Bundle pinned runtime and versioned offline baseline; isolate source snapshots.
+- [x] Bound resource usage and enforce engagement/admin authorization.
+- [x] Add non-destructive migration 6 and private-recovery inventory coverage.
+- [x] Production build, 50 backend tests and 10 browser suites pass, including
+  actual Semgrep scans at desktop/mobile sizes and private recovery retention.
+- [x] Final AMD64 container passes local scan, restart and recovery smoke checks.
+  ARM64 dependency wheels are verified; native execution is configured in CI and pending.
+- [x] Enable Semgrep on the synthetic test instance at port 8765; retain Ollama.
+
+Coverage and operational limits are documented in [SEMGREP.md](docs/SEMGREP.md).

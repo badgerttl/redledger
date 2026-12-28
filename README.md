@@ -146,3 +146,10 @@ configure `REDLEDGER_CORS_ORIGINS=http://localhost:5173` on the loopback backend
 - [Remediation](docs/LIFECYCLE.md), [evidence](docs/EVIDENCE.md) and [reports](docs/REPORTS.md)
 - [Themes, port hints and phase-guide customization](docs/CUSTOMIZATION.md)
 - [Changelog](CHANGELOG.md) and [implementation roadmap](ROADMAP.md)
+
+### Local Semgrep review
+
+Upload a repository in **Code Review → Semgrep**, then run bundled local checks
+and review results with durable scan history and cancellation. The container
+includes the pinned runtime; no AI provider is required. See
+[Semgrep scanning and coverage](docs/SEMGREP.md).
