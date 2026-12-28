@@ -9,18 +9,20 @@ import shutil
 import signal
 import stat
 import tempfile
+from functools import lru_cache
+import yaml
 from backend.database import SessionLocal
 from backend.models import SemgrepScan, SemgrepResult
+from backend.semgrep_settings import ScanSettings
+from backend import semgrep_profiles
 
-RULE_PACK = 'redledger-baseline-v1'
 RULES = Path(__file__).parent / 'semgrep_rules' / 'baseline.yml'
-MAX_FILES = 10000
-MAX_BYTES = 100 * 1024 * 1024
-MAX_FILE_BYTES = 1024 * 1024
-MAX_SECONDS = 300
+COMMUNITY = RULES.parent / 'community' / 'njsscan'
+MAX_FILES = 100000
+MAX_BYTES = 500 * 1024 * 1024
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_SECONDS = 1800
 MAX_OUTPUT_BYTES = 20 * 1024 * 1024
-SKIP_DIRS = {'.git', '.svn', 'node_modules', 'vendor', '.venv', 'venv', '__pycache__', 'dist', 'build', 'coverage'}
-EXTENSIONS = {'.py', '.js', '.jsx', '.ts', '.tsx', '.java', '.php'}
 _tasks = {}
 
 
@@ -47,48 +49,79 @@ def _text(value):
     return ', '.join(str(item) for item in value) if isinstance(value, list) else str(value or '')
 
 
-async def snapshot(source, destination):
+@lru_cache(maxsize=1)
+def community_classifications():
+    result = {}
+    for path in sorted((COMMUNITY / 'rules').rglob('*.yaml')):
+        for rule in yaml.safe_load(path.read_bytes()).get('rules', []):
+            result[rule['id']] = {'technology': 'JavaScript, TypeScript',
+                                  'vulnerability_class': path.parent.name.replace('_', ' ').title()}
+    return result
+
+
+def record_skip(diagnostics, path, reason, kind='file'):
+    diagnostics['reasons'][reason] = diagnostics['reasons'].get(reason, 0) + 1
+    if len(diagnostics['details']) < 200:
+        diagnostics['details'].append({'path': path, 'reason': reason, 'kind': kind})
+    else:
+        diagnostics['truncated'] = True
+
+
+async def snapshot(source, destination, settings=None):
     """Read regular files using directory FDs; never follow uploaded symlinks."""
+    settings = settings or ScanSettings()
+    file_limit = min(settings.max_file_bytes, MAX_FILE_BYTES)
+    source_limit = min(settings.max_source_bytes, MAX_BYTES)
+    entry_limit = min(settings.max_entries, MAX_FILES)
+    excluded = set(settings.excluded_directories) | {'.git', '.svn'}
     digest = hashlib.sha256()
     count = total = skipped = seen = omitted = 0
+    diagnostics = {'copied': [], 'reasons': {}, 'details': [], 'truncated': False}
     root_fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         for current, dirs, files, directory_fd in os.fwalk('.', dir_fd=root_fd, follow_symlinks=False):
             await asyncio.sleep(0)
             seen += len(dirs) + len(files)
-            if seen > MAX_FILES:
-                raise ScanError('Repository exceeds the 10,000-entry scan limit. Upload a smaller source folder.')
+            if seen > entry_limit:
+                raise ScanError(f'Repository exceeds the configured {entry_limit:,}-entry scan limit.')
             if len(Path(current).parts) > 40:
                 raise ScanError('Repository nesting exceeds the scan limit.')
-            dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS and not name.startswith('.'))
+            for name in sorted(dirs):
+                if name in excluded or (not settings.include_hidden_directories and name.startswith('.')):
+                    record_skip(diagnostics, str(Path(current) / name), 'excluded_directory', 'directory')
+            dirs[:] = sorted(name for name in dirs if name not in excluded and (settings.include_hidden_directories or not name.startswith('.')))
             for name in sorted(files):
                 await asyncio.sleep(0)
                 rel = Path(current) / name
-                if rel.suffix.lower() not in EXTENSIONS:
-                    skipped += 1
-                    continue
                 fd = None
                 try:
                     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
                     info = os.fstat(fd)
-                    if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE_BYTES:
+                    if not stat.S_ISREG(info.st_mode):
+                        record_skip(diagnostics, str(rel), 'file_size_or_type_limit')
                         omitted += 1
                         skipped += 1
                         continue
                     with os.fdopen(fd, 'rb') as stream:
                         fd = None
-                        data = stream.read(MAX_FILE_BYTES + 1)
-                    if len(data) > MAX_FILE_BYTES:
+                        data = stream.read(file_limit + 1)
+                    if b'\0' in data[:8192]:
+                        record_skip(diagnostics, str(rel), 'binary_file')
+                        skipped += 1
+                        continue
+                    if len(data) > file_limit:
+                        record_skip(diagnostics, str(rel), 'file_size_or_type_limit')
                         omitted += 1
                         skipped += 1
                         continue
                     total += len(data)
-                    if total > MAX_BYTES:
-                        raise ScanError('Repository exceeds the 100 MB source scan limit.')
+                    if total > source_limit:
+                        raise ScanError('Repository exceeds the configured source scan limit.')
                     target = destination / rel
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
                     digest.update(str(rel).encode() + b'\0' + hashlib.sha256(data).digest())
+                    diagnostics['copied'].append(str(rel))
                     count += 1
                 except OSError as exc:
                     raise ScanError('A source file could not be read safely. Remove symlinks and check upload permissions.') from exc
@@ -98,11 +131,11 @@ async def snapshot(source, destination):
     finally:
         os.close(root_fd)
     if not count:
-        raise ScanError('No supported source files found. This rule pack covers Python, JavaScript/TypeScript, Java and PHP.')
-    return digest.hexdigest(), skipped, omitted
+        raise ScanError('No readable text source files found within the selected scope.')
+    return digest.hexdigest(), skipped, omitted, diagnostics
 
 
-def store_results(scan_id, payload, source_hash, skipped, omitted=0):
+def store_results(scan_id, payload, source_hash, skipped, omitted=0, diagnostics=None, profile_info=None):
     if not isinstance(payload, dict) or not isinstance(payload.get('results'), list):
         raise ScanError('Semgrep returned an invalid result document.')
     with SessionLocal() as db:
@@ -125,12 +158,33 @@ def store_results(scan_id, payload, source_hash, skipped, omitted=0):
                 continue
             existing.add(key)
             values.update({field: _text(meta.get(field)) for field in ('technology', 'vulnerability_class', 'likelihood', 'impact', 'confidence', 'cwe', 'owasp')})
+            classification = community_classifications().get(values['check_id'], {})
+            for field in ('technology', 'vulnerability_class'):
+                values[field] = values[field] or classification.get(field, '')
+            values['owasp'] = values['owasp'] or _text(meta.get('owasp-web'))
             db.add(SemgrepResult(engagement_id=job.engagement_id, **values))
+        engine_skips = payload.get('paths', {}).get('skipped', [])
+        if diagnostics is not None:
+            scanned = {str(Path(path)) for path in payload.get('paths', {}).get('scanned', [])}
+            engine_reasons = {str(Path(item.get('path', ''))): item.get('reason', 'not_selected_by_engine') for item in engine_skips if isinstance(item, dict)}
+            for path in diagnostics['copied']:
+                if path not in scanned:
+                    reason = engine_reasons.get(path, 'not_selected_by_engine')
+                    if not isinstance(reason, str) or not reason.replace('_', '').isalnum():
+                        reason = 'not_selected_by_engine'
+                    record_skip(diagnostics, path, reason)
+                    skipped += 1
+            metadata = profile_info or next(item for item in semgrep_profiles.profiles_info() if item['id'] == 'bundled')
+            job.rule_count = metadata['rule_count']
+            executed = payload.get('time', {}).get('rules')
+            job.rules_run = len(set(executed)) if isinstance(executed, list) else None
+            job.coverage_json = json.dumps({'skipped_reasons': diagnostics['reasons'], 'skipped_details': diagnostics['details'],
+                'skipped_details_truncated': diagnostics['truncated'], 'rules_sha256': metadata['rules_sha256'], 'source': metadata.get('source', '')})
         errors = payload.get('errors', [])
         job.source_sha256 = source_hash
         job.findings_count = len(payload['results'])
         job.scanned_files = len(payload.get('paths', {}).get('scanned', []))
-        job.skipped_files = skipped + len(payload.get('paths', {}).get('skipped', []))
+        job.skipped_files = skipped if diagnostics is not None else skipped + len(engine_skips)
         job.error_count = len(errors)
         job.status = 'partial' if errors or omitted or not job.scanned_files else 'completed'
         job.error_message = (f'{omitted} supported source files exceeded scan limits; results are partial.' if omitted else f'Semgrep reported {len(errors)} parsing or scan errors; review partial results.' if errors else
@@ -158,18 +212,32 @@ async def _stop(process):
 async def run(scan_id, source, binary):
     process = None
     try:
-        async with asyncio.timeout(MAX_SECONDS):
+        with SessionLocal() as db:
+            job = db.get(SemgrepScan, scan_id)
+            if not job:
+                return
+            settings = ScanSettings.model_validate_json(job.settings_json or '{}')
+            profile = job.profile
+        async with asyncio.timeout(min(settings.timeout_seconds, MAX_SECONDS)):
             with SessionLocal() as db:
                 job = db.get(SemgrepScan, scan_id)
                 if not job or job.status != 'queued':
                     return
                 job.status = 'running'
                 db.commit()
+            profile_info = await semgrep_profiles.resolve_profile(profile)
+            with SessionLocal() as db:
+                job = db.get(SemgrepScan, scan_id)
+                if not job or job.status != 'running':
+                    return
+                job.rule_pack = profile_info['rule_pack']
+                job.rule_count = profile_info['rule_count']
+                db.commit()
             with tempfile.TemporaryDirectory(prefix='redledger-semgrep-') as temp:
                 root = Path(temp)
                 source_dir = root / 'source'
                 source_dir.mkdir()
-                source_hash, skipped, omitted = await snapshot(source, source_dir)
+                source_hash, skipped, omitted, diagnostics = await snapshot(source, source_dir, settings)
                 (source_dir / '.semgrepignore').write_text('')
                 environment = {
                     'PATH': os.defpath, 'LANG': 'C.UTF-8', 'HOME': str(root),
@@ -179,10 +247,10 @@ async def run(scan_id, source, binary):
                 }
                 with (root / 'output.json').open('wb') as output:
                     process = await asyncio.create_subprocess_exec(
-                        binary, 'scan', '--config', str(RULES.resolve()), '--json', '--quiet',
+                        binary, 'scan', *[argument for config in profile_info['configs'] for argument in ('--config', str(config.resolve()))], '--json', '--verbose', '--time', '--no-rewrite-rule-ids',
                         '--metrics=off', '--disable-version-check', '--no-git-ignore',
-                        '--jobs', '2', '--timeout', '5', '--max-memory', '512',
-                        '--max-target-bytes', str(MAX_FILE_BYTES), '.', cwd=source_dir, env=environment,
+                        '--jobs', str(settings.workers), '--timeout', '5', '--max-memory', str(settings.max_memory_mb),
+                        '--max-target-bytes', str(settings.max_file_bytes), '.', cwd=source_dir, env=environment,
                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
                     output_size = 0
                     while chunk := await process.stdout.read(65536):
@@ -196,14 +264,14 @@ async def run(scan_id, source, binary):
                 if (root / 'output.json').stat().st_size > 20 * 1024 * 1024:
                     raise ScanError('Scan output exceeds 20 MB. Scan a smaller source folder.')
                 payload = json.loads((root / 'output.json').read_text())
-                store_results(scan_id, payload, source_hash, skipped, omitted)
+                store_results(scan_id, payload, source_hash, skipped, omitted, diagnostics, profile_info)
     except asyncio.CancelledError:
         await _stop(process)
         _finish(scan_id, 'cancelled', 'Scan cancelled; existing results were retained.')
     except asyncio.TimeoutError:
         await _stop(process)
-        _finish(scan_id, 'failed', 'Scan exceeded the five-minute limit. Scan a smaller source folder.')
-    except ScanError as exc:
+        _finish(scan_id, 'failed', 'Scan exceeded the configured time limit. Increase the timeout or scan a smaller source folder.')
+    except (ScanError, semgrep_profiles.ProfileError) as exc:
         await _stop(process)
         _finish(scan_id, 'failed', str(exc))
     except Exception:
