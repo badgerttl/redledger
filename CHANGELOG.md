@@ -44,3 +44,13 @@
   and deleted-asset chat/association leakage through reused IDs. Legacy orphaned
   records are preserved in private quarantine instead of reassigned.
 - Added asset-context AI consent and corrected provider/storage disclosures.
+
+### Phase 4 — release engineering
+
+- Added hash-locked dependencies, verified offline guide inputs, additive upgrade
+  tests from the original schema, and disposable application/browser test runners.
+- Added non-root read-only container defaults, health checks, pinned multi-platform
+  base images and Debian inputs, and native AMD64/ARM64 CI smoke jobs.
+- Added container-runtime path mapping for private restores, retained sign-off and
+  derivative recovery tests, atomic deletion file handling, and visible chat errors.
+- Added an isolated synthetic demonstration and screenshot/deployment walkthroughs.
