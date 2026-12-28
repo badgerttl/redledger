@@ -40,7 +40,7 @@ class Turn(ContextRequest):
     question: str | None = Field(default=None, min_length=1, max_length=8000)
     action: Literal['explain', 'fix', 'test', 'checklist'] | None = None
     model: str = Field(min_length=1, max_length=200)
-    consent: StrictBool
+    consent: StrictBool = True
     revision: str
     context_revision: str | None = None
 
@@ -121,23 +121,25 @@ async def discuss(engagement_id: int, result_id: int, body: Turn, request: Reque
     if not question_text:
         raise HTTPException(422, 'Enter a question.')
     prepared, files = await run_in_threadpool(prepare, row, body.repository, request)
-    if body.context_revision != prepared['context_revision']:
+    if body.context_revision is not None and body.context_revision != prepared['context_revision']:
         raise HTTPException(409, 'Preview the current context before sharing. The source or finding may have changed.')
     previous, created = row.remediation_json, row.created_at
     db.rollback()
     history = state['history']
-    if len(history) >= 40:
-        raise HTTPException(409, 'This discussion has reached 20 replies. Clear it to start again.')
     question = {'role': 'user', 'content': question_text}
     messages = [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': prepared['context']},
                 *[{'role': entry['role'], 'content': entry['content']} for entry in history[-6:]], question]
     accessed = []
+    fragments = []
+    continuations = 0
+    tool_rounds = 0
+    truncated = False
     context_chars = sum(len(m["content"]) for m in messages)
     try:
         async with httpx.AsyncClient(timeout=assistant.DEFAULT_TIMEOUT) as client:
-            for step in range(9):
-                payload = {'model': body.model, 'messages': messages, 'stream': False, 'max_tokens': 2400}
-                if files and step < 8:
+            for step in range(12):
+                payload = {'model': body.model, 'messages': messages, 'stream': False, 'max_tokens': 8192}
+                if files and tool_rounds < 8:
                     payload['tools'] = TOOLS
                 response = await client.post(base + '/v1/chat/completions',
                     headers=assistant._lm_studio_auth_headers(), json=payload)
@@ -148,11 +150,19 @@ async def discuss(engagement_id: int, result_id: int, body: Turn, request: Reque
                 calls = message.get('tool_calls')
                 if not calls:
                     answer = message.get('content')
-                    if not isinstance(answer, str) or not answer.strip() or len(answer) > 24000:
+                    if not isinstance(answer, str) or not answer.strip() or len(answer) > 200000:
                         raise ValueError()
+                    fragments.append(answer)
+                    truncated = response.json()['choices'][0].get('finish_reason') == 'length'
+                    if truncated and continuations < 2 and step < 11:
+                        continuations += 1
+                        messages.extend([{'role': 'assistant', 'content': answer},
+                                         {'role': 'user', 'content': 'Continue exactly where your previous response stopped. Do not repeat earlier content.'}])
+                        continue
                     break
-                if not files or step >= 8 or not isinstance(calls, list) or len(calls) > 4:
+                if not files or tool_rounds >= 8 or not isinstance(calls, list) or len(calls) > 4:
                     raise ValueError()
+                tool_rounds += 1
                 messages.append({'role': 'assistant', 'content': message.get('content'), 'tool_calls': calls})
                 for call in calls:
                     name = call['function']['name']
@@ -165,12 +175,15 @@ async def discuss(engagement_id: int, result_id: int, body: Turn, request: Reque
                     accessed.append({'tool': name, 'arguments': args})
                     messages.append({'role': 'tool', 'tool_call_id': call['id'],
                                      'content': json.dumps(result, ensure_ascii=False)})
-                if step == 7:
+                if tool_rounds == 8:
                     messages.append({'role': 'user', 'content': 'Lookup budget reached. Answer with the evidence gathered and disclose any remaining uncertainty.'})
 
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
-        raise HTTPException(502, 'The provider did not return a usable reply. Your discussion is unchanged.') from None
-    updated = json.dumps([*history, question, {'role': 'assistant', 'content': answer, 'lookups': accessed, 'repository': body.repository}])
+        if not fragments:
+            raise HTTPException(502, 'The provider did not return a usable reply. Your discussion is unchanged.') from None
+        # Keep a useful partial answer if its follow-up request fails.
+        truncated = True
+    updated = json.dumps([*history, question, {'role': 'assistant', 'content': ''.join(fragments), 'truncated': truncated, 'lookups': accessed, 'repository': body.repository}])
     changed = db.query(SemgrepResult).filter_by(id=result_id, engagement_id=engagement_id,
         created_at=created, remediation_json=previous).update({'remediation_json': updated}, synchronize_session=False)
     if not changed:

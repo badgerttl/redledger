@@ -37,8 +37,9 @@ function LegacyAssistantRedirect() {
 function ContentWidth({ children }) {
   const { error } = useEngagement();
   const { pathname } = useLocation();
+  const chat = /\/assistant\/?$/.test(pathname);
   const reading = /\/(scope|report|guides|settings)(\/|$)/.test(pathname);
-  return <div className={`mx-auto w-full min-w-0 ${reading ? 'max-w-5xl' : 'max-w-none'}`}>
+  return <div className={`mx-auto w-full min-w-0 ${chat ? 'h-full' : ''} ${reading ? 'max-w-5xl' : 'max-w-none'}`}>
     {error && <p role="alert" className="mb-4 text-red-400">Could not load engagement: {error}</p>}
     {children}
   </div>;

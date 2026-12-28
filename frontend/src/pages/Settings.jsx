@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import { Settings as SettingsIcon, Sun, Moon, Download, Upload, Loader2, Pencil, Trash2, Check, X, Plus, Tag } from 'lucide-react';
 import api from '../api/client';
-import { DEFAULT_ASSISTANT_CONTEXT_TOKENS } from '../assistant/storageKeys';
+import { DEFAULT_ASSISTANT_CONTEXT_TOKENS, ASSISTANT_MODEL_STORAGE_KEY } from '../assistant/storageKeys';
 import { COLOR_THEMES, applyColorTheme, applyDarkMode, applyFontSize } from '../theme/documentTheme';
 import { useEngagement } from '../context/EngagementContext';
 import { useSettings } from '../context/SettingsContext';
@@ -18,6 +18,17 @@ export default function Settings() {
   const [colorTheme, setColorTheme] = useState(() => localStorage.getItem('colorTheme') || 'crimson');
   const [fontSizeStep, setFontSizeStep] = useState(() => Number(localStorage.getItem('fontSizeStep') || 0));
   const [systemPrompt, setSystemPrompt] = useState('');
+  const [chatModel, setChatModel] = useState('');
+  const [chatModels, setChatModels] = useState([]);
+  const [modelError, setModelError] = useState('');
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const loadChatModels = async () => {
+    setModelsLoading(true); setModelError('');
+    try { const { data } = await api.get('/assistant/models'); setChatModels(data.data || []); }
+    catch (e) { setModelError(e.message); }
+    finally { setModelsLoading(false); }
+  };
+  useEffect(() => { loadChatModels(); }, []);
   const [contextLimit, setContextLimit] = useState('');
   const [findingsGenInstructions, setFindingsGenInstructions] = useState('');
   const [codeReviewInstructions, setCodeReviewInstructions] = useState('');
@@ -32,6 +43,7 @@ export default function Settings() {
   useEffect(() => {
     if (!loaded) return;
     setSystemPrompt(settings.assistant_system_prompt || '');
+    setChatModel(settings.assistant_model || localStorage.getItem(ASSISTANT_MODEL_STORAGE_KEY) || '');
     setContextLimit(settings.assistant_context_limit || '');
     setFindingsGenInstructions(settings.findings_gen_instructions || '');
     setCodeReviewInstructions(settings.code_review_system_prompt || '');
@@ -521,7 +533,24 @@ Be specific and technical. Include actual exploit payloads where possible. Do no
         </section>
 
         <section className="card text-sm text-text-secondary">
-          <h2 className="text-base font-medium mb-2">AI data sharing</h2>
+          <h2 className="text-base font-medium mb-2">AI chat</h2>
+          <div className="space-y-3 mb-4">
+            <label className="block" htmlFor="chat-model">Chat model</label>
+            <select id="chat-model" className="input" value={chatModel} onChange={e => setChatModel(e.target.value)} disabled={!loaded || modelsLoading}>
+              <option value="">Choose a model</option>
+              {chatModel && !chatModels.some(m => m.id === chatModel) && <option value={chatModel}>{chatModel} (saved)</option>}
+              {chatModels.map(m => <option key={m.id} value={m.id}>{m.id}</option>)}
+            </select>
+            <p className="text-xs text-text-muted">Used by the engagement assistant, asset assistant, and finding discussions. Sending a message shares the conversation and attached context with this model. Finding discussions can read related files in the selected repository.</p>
+            {modelError && <p role="alert" className="text-sev-critical">{modelError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary" disabled={!loaded || !chatModel} onClick={async () => {
+                try { await updateSettings({ assistant_model: chatModel }); localStorage.setItem(ASSISTANT_MODEL_STORAGE_KEY, chatModel); toast.success('Chat model saved'); }
+                catch (e) { toast.error(e.message); }
+              }}>Save chat model</button>
+              <button type="button" className="btn-secondary" disabled={modelsLoading} onClick={loadChatModels}>{modelsLoading ? 'Loading models…' : 'Refresh models'}</button>
+            </div>
+          </div>
           <p>AI connections are disabled by default. Enabling REDLEDGER_AI_ENABLED on the server permits selected conversations, attached context and submitted source files to be sent to the provider configured by LLM_PROXY_URL. Review content before sending; provider retention rules apply. Disable the server setting to stop new AI requests.</p>
         </section>
 

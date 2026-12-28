@@ -1,5 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import api from '../api/client';
+import { Link } from 'react-router-dom';
+import { useSettings } from '../context/SettingsContext';
 import toast from 'react-hot-toast';
 import { Bot, Send, Trash2, Square, StickyNote } from 'lucide-react';
 import MarkdownViewer from './MarkdownViewer';
@@ -74,9 +76,8 @@ function buildSystemPrompt(asset, findings, credentials, notes) {
  *   onNoteAdded     — callback after saving selection as note (triggers parent reload)
  */
 export default function AssetChat({ assetId, asset, linkedFindings, linkedCredentials, notes, onNoteAdded }) {
-  const [models, setModels] = useState([]);
-  const [model, setModel] = useState(() => localStorage.getItem(ASSISTANT_MODEL_STORAGE_KEY) || '');
-  const [modelsLoading, setModelsLoading] = useState(true);
+  const { settings } = useSettings();
+  const model = settings.assistant_model || localStorage.getItem(ASSISTANT_MODEL_STORAGE_KEY) || '';
 
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -118,34 +119,6 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
   }, [assetId, historyReload]);
-
-  // ── Load models ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get('/assistant/models')
-      .then(({ data }) => {
-        if (cancelled) return;
-        const list = data?.data ?? [];
-        setModels(list);
-        const ids = list.map((m) => m.id).filter(Boolean);
-        setModel((prev) => {
-          if (prev && ids.includes(prev)) return prev;
-          const first = ids[0] || '';
-          if (first) localStorage.setItem(ASSISTANT_MODEL_STORAGE_KEY, first);
-          return first;
-        });
-      })
-      .catch(() => {
-        if (!cancelled) toast.error('Could not load models — check LLM_PROXY_URL');
-      })
-      .finally(() => {
-        if (!cancelled) setModelsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // ── Cleanup on unmount ────────────────────────────────────────────────────
   useEffect(() => () => { abortRef.current?.abort(); }, []);
@@ -332,10 +305,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
     }
   };
 
-  const persistModel = (id) => {
-    setModel(id);
-    if (id) localStorage.setItem(ASSISTANT_MODEL_STORAGE_KEY, id);
-  };
+
 
   return (
     <div className="mb-8">
@@ -347,20 +317,7 @@ export default function AssetChat({ assetId, asset, linkedFindings, linkedCreden
           <Bot className="w-4 h-4" /> Asset Assistant
         </h2>
         <div className="flex items-center gap-2">
-          <select
-            className="input text-xs py-1"
-            value={model}
-            onChange={(e) => persistModel(e.target.value)}
-            disabled={modelsLoading || models.length === 0}
-          >
-            {models.length === 0 ? (
-              <option value="">No models — check LLM_PROXY_URL</option>
-            ) : (
-              models.map((m) => (
-                <option key={m.id} value={m.id}>{m.id}</option>
-              ))
-            )}
-          </select>
+          <Link to="/settings" className="text-xs text-text-muted">{model || 'Choose a model in Settings'}</Link>
           <button
             type="button"
             onClick={clearChat}

@@ -59,7 +59,9 @@ def test_cross_file_lookup_and_preview_integrity(tmp_path, monkeypatch):
         assert client.post(path, json={**body, 'consent': False}).status_code == 403
         assert client.post(path, json={**body, 'context_revision': 'stale'}).status_code == 409
         assert not sent
-        result = client.post(path, json=body)
+        # Normal chat sends directly; the optional preview still detects stale source.
+        direct = {key: value for key, value in body.items() if key not in {'consent', 'context_revision'}}
+        result = client.post(path, json=direct)
         assert result.status_code == 200, result.text
         assert len(sent) == 3
         assert 'app.get' not in json.dumps(sent[0])
@@ -94,3 +96,75 @@ def test_repository_access_and_provider_failure(tmp_path, monkeypatch):
         response = admin.post(path, json=body)
         assert response.status_code == 502 and 'SECRET_PROVIDER_ERROR' not in response.text
         assert admin.get(path).json()['history'] == []
+
+
+def test_direct_chat_retains_long_replies_and_continues_length_limit(tmp_path, monkeypatch):
+    sent = []
+    first_fragment = 'Synthetic explanation. ' * 1300 + '\n```text\n'
+    async def reply(self, url, **kwargs):
+        sent.append(copy.deepcopy(kwargs['json']))
+        content = first_fragment if len(sent) == 1 else 'completed synthetic example\n```\nFinal paragraph.'
+        return httpx.Response(200, request=httpx.Request('POST', url), json={'choices': [{
+            'message': {'content': content}, 'finish_reason': 'length' if len(sent) == 1 else 'stop'}]})
+    with TestClient(app) as client:
+        _, path = setup(client, tmp_path, monkeypatch)
+        monkeypatch.setattr(httpx.AsyncClient, 'post', reply)
+        response = client.post(path, json={'model': 'synthetic', 'question': 'Explain the code in detail',
+                                          'revision': client.get(path).json()['revision']})
+        assert response.status_code == 200, response.text
+        saved = response.json()['history'][-1]
+        assert saved['content'] == first_fragment + 'completed synthetic example\n```\nFinal paragraph.'
+        assert not saved['truncated']
+        assert len(saved['content']) > 24000
+        assert len(sent) == 2
+        assert sent[0]['max_tokens'] == 8192
+        assert sent[1]['messages'][-2]['content'] == first_fragment
+        assert 'Continue exactly' in sent[1]['messages'][-1]['content']
+        assert client.get(path).json()['history'][-1]['content'] == saved['content']
+
+
+def test_repeated_length_limits_are_visible_and_bounded(tmp_path, monkeypatch):
+    sent = []
+    async def reply(self, url, **kwargs):
+        sent.append(copy.deepcopy(kwargs['json']))
+        return httpx.Response(200, request=httpx.Request('POST', url), json={'choices': [{
+            'message': {'content': f'Synthetic fragment {len(sent)}. '}, 'finish_reason': 'length'}]})
+    with TestClient(app) as client:
+        _, path = setup(client, tmp_path, monkeypatch)
+        monkeypatch.setattr(httpx.AsyncClient, 'post', reply)
+        response = client.post(path, json={'model': 'synthetic', 'question': 'Explain the code in detail',
+                                          'revision': client.get(path).json()['revision']})
+        assert response.status_code == 200, response.text
+        saved = response.json()['history'][-1]
+        assert saved['content'] == 'Synthetic fragment 1. Synthetic fragment 2. Synthetic fragment 3. '
+        assert saved['truncated'] is True
+        assert len(sent) == 3
+
+
+def test_shared_chat_model_settings_persist():
+    with TestClient(app) as client:
+        response = client.patch('/api/settings', json={'assistant_model': 'synthetic-shared-model'})
+        assert response.status_code == 200, response.text
+        assert client.get('/api/settings').json()['assistant_model'] == 'synthetic-shared-model'
+
+
+def test_failed_continuation_preserves_partial_reply(tmp_path, monkeypatch):
+    sent = []
+    async def reply(self, url, **kwargs):
+        sent.append(copy.deepcopy(kwargs['json']))
+        if len(sent) == 1:
+            return httpx.Response(200, request=httpx.Request('POST', url), json={'choices': [{
+                'message': {'content': 'Synthetic partial answer worth keeping.'}, 'finish_reason': 'length'}]})
+        return httpx.Response(503, request=httpx.Request('POST', url), text='SECRET_PROVIDER_ERROR')
+    with TestClient(app) as client:
+        _, path = setup(client, tmp_path, monkeypatch)
+        monkeypatch.setattr(httpx.AsyncClient, 'post', reply)
+        response = client.post(path, json={'model': 'synthetic', 'question': 'Explain the code in detail',
+                                          'revision': client.get(path).json()['revision']})
+        assert response.status_code == 200, response.text
+        saved = response.json()['history'][-1]
+        assert saved['content'] == 'Synthetic partial answer worth keeping.'
+        assert saved['truncated'] is True
+        assert len(sent) == 2
+        assert 'SECRET_PROVIDER_ERROR' not in response.text
+        assert client.get(path).json()['history'][-1]['content'] == saved['content']

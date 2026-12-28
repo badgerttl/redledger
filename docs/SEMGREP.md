@@ -109,17 +109,16 @@ also removes these details.
 
 ## Finding discussions and repository context
 
-Expand a result and choose **Discuss finding with AI**. Type any question, such as
-“Which endpoint reaches this handler, and where is it registered?” Select a model
-and, optionally, the matching uploaded repository. Click **Send question** to
-prepare the context preview (or use **Preview context**). Review the outgoing
-context, confirm sharing, then click **Send question** again. The hint beside
-the button explains any missing step. Editing the question or model requires
-renewed sharing confirmation; no request is sent to the provider without it.
+Choose the model once in **Settings → AI chat**, then expand a result and select
+**Discuss finding with AI**. Select the matching uploaded repository if needed,
+type any question and press **Enter** or **Send**. Use **Shift+Enter** for a new
+line. No per-message preview or sharing checkbox is required. Sending shares the
+attached context with the configured provider. See the [AI chat guide](AI-CHAT.md)
+for shared model settings, separate assistant conversations and retention.
 
 The initial message contains the finding location and text, a line-numbered
 excerpt around the issue (up to 250 lines / 24,000 characters), and repository
-paths. It does **not** send the entire repository upfront. The model can search
+paths. It does not send the entire repository upfront. The model can search
 literal text, list paths and read related files as needed to trace imports,
 callers, middleware and route registrations. Replies are instructed to cite
 file paths and line numbers and explain uncertainty. Expand **Repository lookups**
@@ -127,31 +126,37 @@ on a reply to see which searches and reads it requested. A model supporting
 OpenAI-compatible tool calls is required for these lookups; a model that does not
 request tools can answer only from the initial context and conversation.
 
-Sharing confirmation covers the initial context and on-demand reads of the listed
-files, plus up to three previous exchanges. Cloud-backed providers may send these
-off-site. Replies may quote source and are visible to engagement members.
-The shared repository library remains administrator-only. Editors may discuss
-findings without repository access. Conversations are scoped to the individual
-result; deleting scan history does not delete them.
+Each request includes up to three previous exchanges. Cloud-backed providers may
+send content off-site. Replies may quote source and are visible to engagement
+members. The shared repository library remains administrator-only. Editors may
+discuss findings without repository access. Conversations belong to the individual
+result; deleting scan history does not delete them. The server-level AI opt-in
+remains required.
 
-Source is snapshotted locally for each request. A content digest rejects changes
-between preview and send. Current uploaded source may differ from the scanned
-revision: select the matching upload and check the location. Files are read-only;
-no repository code or commands execute. Symlinks, common secret files, dependency
-and build directories, binary and non-UTF-8 files are excluded and listed in the
-preview. These exclusions cannot identify all secrets embedded in ordinary code;
-review source before enabling provider access.
+Source is snapshotted locally for each request. Current uploaded source may differ
+from the scanned revision: select the matching upload and check the location.
+Files are read-only; no repository code or commands execute. Symlinks, common
+secret files, dependency and build directories, binary and non-UTF-8 files are
+excluded. These exclusions cannot identify all secrets embedded in ordinary code;
+review source before making it available to the configured provider.
 
-Resource limits are explicit: 20,000 files/exclusions, 100 MiB of eligible text,
+Resource limits remain explicit: 20,000 files/exclusions, 100 MiB of eligible text,
 1 MiB per file and directory depth 40. The initial path list includes up to 2,000
 paths; the model can paginate the remainder. Reads and searches are bounded and
 paginated. Each reply allows eight lookup rounds (up to four calls per round)
-and approximately 160,000 characters of context, then asks for a final answer
-with remaining uncertainty. Oversized repositories are rejected rather than
-silently treated as fully reviewed. The configured model may have a smaller
-context window; provider failures preserve the existing discussion.
+and approximately 160,000 characters of lookup context, then asks for a final
+answer with remaining uncertainty. Oversized repositories are rejected rather
+than silently treated as fully reviewed. The configured model may have a smaller
+context window.
 
-Migration 8 adds conversation storage to each result. Existing guided discussions
-remain readable. A discussion holds up to 20 replies. Clearing it retains the
-result; deleting the result deletes its discussion. Private database backups
-retain conversations and diagnostics. This feature requires no new migration.
+Replies render Markdown and code blocks. Finding chat requests up to 8,192 output
+tokens and follows a provider-reported length limit with up to two automatic
+continuations. If an answer remains incomplete, or its continuation fails, useful
+partial text is retained and **Continue reply** is available. Failures before any
+reply leave existing history unchanged.
+
+Migration 8 added conversation storage to each result. Existing discussions remain
+readable, and the former 20-reply cap has been removed. Deleting a finding's
+conversation retains the finding; deleting the finding deletes its conversation.
+Private database backups retain conversations and diagnostics. Migration 9 adds
+separate topics to the main assistant while preserving its previous history.
